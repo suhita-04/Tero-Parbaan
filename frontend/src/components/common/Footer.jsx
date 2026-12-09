@@ -1,12 +1,25 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import { FACEBOOK_URL, INSTAGRAM_URL, getWhatsAppUrl } from '../../config/social';
+import { translateCategoryLabel } from '../../utils/products';
 
 export default function Footer() {
   const { t, language } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
+  const [categories, setCategories] = useState([]);
+
+  useEffect(() => {
+    fetch('/api/categories', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok && Array.isArray(data.categoryTree)) {
+          setCategories(data.categoryTree);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleHomeClick = (e) => {
     if (location.pathname === '/') {
@@ -117,26 +130,18 @@ export default function Footer() {
                 {t('footer_col_title')}
               </h4>
               <ul className="space-y-1 md:space-y-1.5 text-xs md:text-sm text-white/85 font-sans">
-                <li>
-                  <Link to="/shop?category=sarees" className="hover:text-white transition-colors">
-                    {t('cat_sarees')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/shop?category=blouses" className="hover:text-white transition-colors">
-                    {t('cat_blouses')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/shop?category=kurtis" className="hover:text-white transition-colors">
-                    {t('cat_kurtis')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/shop?category=stoles" className="hover:text-white transition-colors">
-                    {t('cat_stoles')}
-                  </Link>
-                </li>
+                {categories.map((cat) => (
+                  <li key={cat.id || cat.name_en}>
+                    <Link
+                      to={`/shop?category=${encodeURIComponent(cat.name_en.toLowerCase())}`}
+                      className="hover:text-white transition-colors"
+                    >
+                      {language === 'bn'
+                        ? cat.name_bn || translateCategoryLabel(t, cat.name_en)
+                        : cat.name_en}
+                    </Link>
+                  </li>
+                ))}
                 <li>
                   <Link to="/shop" className="hover:text-white transition-colors font-medium">
                     {t('cat_all')}

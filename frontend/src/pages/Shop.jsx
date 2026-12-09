@@ -22,10 +22,9 @@ export default function Shop() {
   // Live API products & categories state (no dummy fallback)
   const [apiProducts, setApiProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
-  const [dynamicCategories, setDynamicCategories] = useState(DEFAULT_CATEGORIES);
-  const [subcategoriesByParent, setSubcategoriesByParent] = useState({
-    Saree: DEFAULT_SAREE_SUBS,
-  });
+  const [categoryTree, setCategoryTree] = useState([]);
+  const [dynamicCategories, setDynamicCategories] = useState([]);
+  const [subcategoriesByParent, setSubcategoriesByParent] = useState({});
 
   useEffect(() => {
     setProductsLoading(true);
@@ -41,17 +40,28 @@ export default function Shop() {
       .catch(() => setApiProducts([]))
       .finally(() => setProductsLoading(false));
 
-    fetch('/api/categories')
+    fetch('/api/categories', { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {
-        if (data.ok && Array.isArray(data.categories) && data.categories.length > 0) {
+        if (!data.ok) return;
+        if (Array.isArray(data.categoryTree)) {
+          setCategoryTree(data.categoryTree);
+          setDynamicCategories(data.categoryTree.map((c) => c.name_en));
+          const map = {};
+          for (const cat of data.categoryTree) {
+            map[cat.name_en] = (cat.subcategories || []).map((s) => s.name_en);
+          }
+          setSubcategoriesByParent(map);
+          return;
+        }
+        if (Array.isArray(data.categories)) {
           setDynamicCategories(data.categories);
         }
-        if (data.ok && data.subcategoriesByParent && typeof data.subcategoriesByParent === 'object') {
+        if (data.subcategoriesByParent && typeof data.subcategoriesByParent === 'object') {
           setSubcategoriesByParent(data.subcategoriesByParent);
         }
       })
-      .catch(() => {}); // fall back gracefully to default categories
+      .catch(() => {}); // fall back gracefully
   }, []);
 
   // Live database catalog only
@@ -97,10 +107,19 @@ export default function Shop() {
   // Primary category configuration
   const MAIN_CATEGORIES = [
     { label: t('cat_all'), value: 'all' },
-    ...allCategories.map((cat) => ({
-      label: translateCategoryLabel(t, cat),
-      value: cat,
-    })),
+    ...allCategories.map((cat) => {
+      const treeMatch = categoryTree.find(
+        (c) => c.name_en.toLowerCase() === cat.toLowerCase()
+      );
+      const label =
+        language === 'bn' && treeMatch?.name_bn
+          ? treeMatch.name_bn
+          : treeMatch?.name_en || translateCategoryLabel(t, cat);
+      return {
+        label,
+        value: cat,
+      };
+    }),
   ];
 
   // Subcategories for the currently selected category
@@ -116,7 +135,7 @@ export default function Shop() {
 
     const seen = new Set();
     const combined = [];
-    for (const sub of [...(selectedCategory === 'Saree' ? DEFAULT_SAREE_SUBS : []), ...fromApi, ...fromProducts]) {
+    for (const sub of [...fromApi, ...fromProducts]) {
       const clean = String(sub || '').trim();
       if (!clean) continue;
       const key = clean.toLowerCase();

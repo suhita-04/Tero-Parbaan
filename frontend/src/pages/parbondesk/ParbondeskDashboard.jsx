@@ -796,8 +796,26 @@ export default function ParbondeskDashboard() {
   const [clearingProducts, setClearingProducts] = useState(false);
 
   // Categories state
-  const [categoryOptions, setCategoryOptions] = useState(DEFAULT_CATEGORIES);
-  const [subcategoriesByParent, setSubcategoriesByParent] = useState({ Saree: DEFAULT_SAREE_SUBS });
+  const [categoryTree, setCategoryTree] = useState([]);
+  const [categoryOptions, setCategoryOptions] = useState([]);
+  const [subcategoriesByParent, setSubcategoriesByParent] = useState({});
+  const [catManagerErr, setCatManagerErr] = useState('');
+  const [catManagerMsg, setCatManagerMsg] = useState('');
+  const [newCatEn, setNewCatEn] = useState('');
+  const [newCatBn, setNewCatBn] = useState('');
+  const [newCatOrder, setNewCatOrder] = useState('0');
+  const [addingCatSubmitting, setAddingCatSubmitting] = useState(false);
+  const [editingCatId, setEditingCatId] = useState(null);
+  const [editCatEn, setEditCatEn] = useState('');
+  const [editCatBn, setEditCatBn] = useState('');
+  const [editCatOrder, setEditCatOrder] = useState('0');
+  const [savingCatId, setSavingCatId] = useState(null);
+  const [subDrafts, setSubDrafts] = useState({});
+  const [addingSubForCatId, setAddingSubForCatId] = useState(null);
+  const [editingSubId, setEditingSubId] = useState(null);
+  const [editSubEn, setEditSubEn] = useState('');
+  const [editSubBn, setEditSubBn] = useState('');
+  const [savingSubId, setSavingSubId] = useState(null);
 
   // Orders state
   const [orders, setOrders] = useState([]);
@@ -868,43 +886,214 @@ export default function ParbondeskDashboard() {
     }
   }, []);
 
-  const fetchCategories = useCallback(async () => {
-    try {
-      const res = await fetch('/api/categories');
-      const data = await res.json();
-      if (data.ok) {
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
-          setCategoryOptions(data.categories);
-        }
-        if (data.subcategoriesByParent && typeof data.subcategoriesByParent === 'object') {
-          setSubcategoriesByParent(data.subcategoriesByParent);
-        }
-      }
-    } catch {
-      // Keep defaults on error
+  const applyCategoriesPayload = useCallback((data) => {
+    if (!data) return;
+    if (Array.isArray(data.categoryTree)) {
+      setCategoryTree(data.categoryTree);
+    }
+    if (Array.isArray(data.categories)) {
+      setCategoryOptions(data.categories);
+    }
+    if (data.subcategoriesByParent && typeof data.subcategoriesByParent === 'object') {
+      setSubcategoriesByParent(data.subcategoriesByParent);
     }
   }, []);
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await fetch('/api/categories', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.ok) {
+        applyCategoriesPayload(data);
+      }
+    } catch {
+      // ignore network error
+    }
+  }, [applyCategoriesPayload]);
 
   useEffect(() => {
     fetchProducts();
     fetchCategories();
   }, [fetchProducts, fetchCategories]);
 
-  const handleAddCategory = async ({ type, name, parent_category = '' }) => {
+  const handleAddCategory = async ({ type, name, name_bn, parent_category = '' }) => {
     const res = await fetch('/api/categories', {
       method: 'POST',
       headers: authHeader,
-      body: JSON.stringify({ type, name, parent_category }),
+      body: JSON.stringify({
+        type,
+        name_en: name,
+        name_bn: name_bn || name,
+        parent_category,
+      }),
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Failed to add category');
-    if (Array.isArray(data.categories) && data.categories.length > 0) {
-      setCategoryOptions(data.categories);
+    applyCategoriesPayload(data);
+    return data.created?.name_en || data.created?.name || name;
+  };
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    if (!newCatEn.trim()) return;
+    setAddingCatSubmitting(true);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: authHeader,
+        body: JSON.stringify({
+          type: 'category',
+          name_en: newCatEn.trim(),
+          name_bn: newCatBn.trim() || newCatEn.trim(),
+          sort_order: Number(newCatOrder) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to create category');
+      applyCategoriesPayload(data);
+      setNewCatEn('');
+      setNewCatBn('');
+      setNewCatOrder('0');
+      setCatManagerMsg('Category added successfully.');
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to create category');
+    } finally {
+      setAddingCatSubmitting(false);
     }
-    if (data.subcategoriesByParent && typeof data.subcategoriesByParent === 'object') {
-      setSubcategoriesByParent(data.subcategoriesByParent);
+  };
+
+  const handleUpdateCategory = async (catId) => {
+    if (!editCatEn.trim()) return;
+    setSavingCatId(catId);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          type: 'category',
+          id: catId,
+          name_en: editCatEn.trim(),
+          name_bn: editCatBn.trim() || editCatEn.trim(),
+          sort_order: Number(editCatOrder) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to update category');
+      applyCategoriesPayload(data);
+      setEditingCatId(null);
+      setCatManagerMsg('Category updated and synced with products.');
+      fetchProducts();
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to update category');
+    } finally {
+      setSavingCatId(null);
     }
-    return data.created?.name || name;
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    if (!window.confirm('এই ক্যাটাগরি এবং এর ভেতরের সব সাব-ক্যাটাগরি মুছে ফেলতে চান?')) return;
+    setSavingCatId(cat.id);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'DELETE',
+        headers: authHeader,
+        body: JSON.stringify({ type: 'category', id: cat.id }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to delete category');
+      applyCategoriesPayload(data);
+      setCatManagerMsg(`Deleted "${cat.name_en}".`);
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to delete category');
+    } finally {
+      setSavingCatId(null);
+    }
+  };
+
+  const handleCreateSubcategory = async (catId) => {
+    const draft = subDrafts[catId] || { en: '', bn: '' };
+    if (!draft.en?.trim()) return;
+    setAddingSubForCatId(catId);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: authHeader,
+        body: JSON.stringify({
+          type: 'subcategory',
+          category_id: catId,
+          name_en: draft.en.trim(),
+          name_bn: draft.bn?.trim() || draft.en.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to add subcategory');
+      applyCategoriesPayload(data);
+      setSubDrafts((prev) => ({ ...prev, [catId]: { en: '', bn: '' } }));
+      setCatManagerMsg('Subcategory added.');
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to add subcategory');
+    } finally {
+      setAddingSubForCatId(null);
+    }
+  };
+
+  const handleUpdateSubcategory = async (subId) => {
+    if (!editSubEn.trim()) return;
+    setSavingSubId(subId);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          type: 'subcategory',
+          id: subId,
+          name_en: editSubEn.trim(),
+          name_bn: editSubBn.trim() || editSubEn.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to update subcategory');
+      applyCategoriesPayload(data);
+      setEditingSubId(null);
+      setCatManagerMsg('Subcategory updated and synced with products.');
+      fetchProducts();
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to update subcategory');
+    } finally {
+      setSavingSubId(null);
+    }
+  };
+
+  const handleDeleteSubcategory = async (sub) => {
+    if (!window.confirm(`Delete subcategory "${sub.name_en}"?`)) return;
+    setSavingSubId(sub.id);
+    setCatManagerErr('');
+    setCatManagerMsg('');
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'DELETE',
+        headers: authHeader,
+        body: JSON.stringify({ type: 'subcategory', id: sub.id }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to delete subcategory');
+      applyCategoriesPayload(data);
+      setCatManagerMsg(`Deleted subcategory "${sub.name_en}".`);
+    } catch (err) {
+      setCatManagerErr(err.message || 'Failed to delete subcategory');
+    } finally {
+      setSavingSubId(null);
+    }
   };
 
   const handleSaveProduct = async (form) => {
@@ -1554,6 +1743,7 @@ export default function ParbondeskDashboard() {
           <div className="flex border-b border-brand-border mb-6 gap-1 overflow-x-auto no-scrollbar">
             {[
               { id: 'products', label: '📦 Products' },
+              { id: 'categories', label: `🏷️ Categories / ক্যাটাগরি (${categoryTree.length})` },
               { id: 'orders', label: `📋 Orders (${orders.length})` },
               { id: 'reviews', label: `💬 Reviews (${reviews.length})` },
               { id: 'settings', label: '⚙️ Settings' },
@@ -1568,6 +1758,311 @@ export default function ParbondeskDashboard() {
               </button>
             ))}
           </div>
+
+          {/* ─── CATEGORIES & SUBCATEGORIES TAB ─── */}
+          {activeTab === 'categories' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-serif text-xl text-brand-black">Categories &amp; Subcategories Manager</h2>
+                <p className="text-xs text-brand-stone font-sans mt-0.5">
+                  Add, rename (English &amp; বাংলা), reorder, or delete any category and subcategory across the storefront
+                </p>
+              </div>
+
+              {catManagerErr && (
+                <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs font-sans">
+                  {catManagerErr}
+                </div>
+              )}
+              {catManagerMsg && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-sans">
+                  {catManagerMsg}
+                </div>
+              )}
+
+              {/* Top Card: Add New Category */}
+              <form onSubmit={handleCreateCategory} className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-4">
+                <h3 className="font-serif text-lg text-brand-black">নতুন ক্যাটাগরি যোগ করুন / Add New Category</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
+                      English Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newCatEn}
+                      onChange={(e) => setNewCatEn(e.target.value)}
+                      placeholder="e.g. Saree"
+                      className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
+                      Bangla Name (বাংলা)
+                    </label>
+                    <input
+                      type="text"
+                      value={newCatBn}
+                      onChange={(e) => setNewCatBn(e.target.value)}
+                      placeholder="যেমন: শাড়ি"
+                      className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black font-bengali focus:border-brand-crimson focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
+                      Sort Order
+                    </label>
+                    <input
+                      type="number"
+                      value={newCatOrder}
+                      onChange={(e) => setNewCatOrder(e.target.value)}
+                      placeholder="0"
+                      className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={addingCatSubmitting || !newCatEn.trim()}
+                    className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-sans font-medium transition-colors"
+                  >
+                    {addingCatSubmitting ? 'Adding...' : 'Add Category / যোগ করুন'}
+                  </button>
+                </div>
+              </form>
+
+              {/* All Categories & Subcategories List */}
+              {categoryTree.length === 0 ? (
+                <div className="bg-white border border-brand-border p-8 text-center text-xs text-brand-stone">
+                  No categories yet. Add your first category above.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {categoryTree.map((cat) => {
+                    const isEditingThisCat = editingCatId === cat.id;
+                    const draft = subDrafts[cat.id] || { en: '', bn: '' };
+                    const catBusy = savingCatId === cat.id;
+
+                    return (
+                      <div key={cat.id} className="bg-white border border-brand-border p-5 shadow-sm space-y-4">
+                        {/* Category Header / Inline Edit */}
+                        {isEditingThisCat ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end pb-3 border-b border-brand-border">
+                            <div>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">English Name</label>
+                              <input
+                                type="text"
+                                value={editCatEn}
+                                onChange={(e) => setEditCatEn(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">Bangla Name</label>
+                              <input
+                                type="text"
+                                value={editCatBn}
+                                onChange={(e) => setEditCatBn(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black font-bengali focus:border-brand-crimson focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">Sort Order</label>
+                              <input
+                                type="number"
+                                value={editCatOrder}
+                                onChange={(e) => setEditCatOrder(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={catBusy}
+                                onClick={() => handleUpdateCategory(cat.id)}
+                                className="px-3.5 py-1.5 bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs font-medium disabled:opacity-60"
+                              >
+                                {catBusy ? 'Saving...' : 'Save / সংরক্ষণ'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCatId(null)}
+                                className="px-3 py-1.5 border border-brand-border text-xs text-brand-stone hover:text-brand-black"
+                              >
+                                Cancel / বাতিল
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="font-serif text-lg text-brand-black font-medium">{cat.name_en}</h4>
+                                <span className="text-brand-stone">&bull;</span>
+                                <span className="font-bengali text-base text-brand-crimson font-medium">{cat.name_bn}</span>
+                                <span className="text-[10px] px-2 py-0.5 bg-[#FAF8F5] border border-brand-border text-brand-stone">
+                                  Order: {cat.sort_order}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-brand-stone font-sans mt-0.5">
+                                {cat.subcategories?.length || 0} subcategories &bull; {cat.product_count || 0} products
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCatId(cat.id);
+                                  setEditCatEn(cat.name_en);
+                                  setEditCatBn(cat.name_bn);
+                                  setEditCatOrder(String(cat.sort_order ?? 0));
+                                }}
+                                className="px-3 py-1.5 border border-brand-border text-brand-black hover:border-brand-crimson hover:text-brand-crimson text-xs transition-colors"
+                              >
+                                Edit / পরিবর্তন করুন
+                              </button>
+                              <button
+                                type="button"
+                                disabled={catBusy}
+                                onClick={() => handleDeleteCategory(cat)}
+                                className="px-3 py-1.5 border border-brand-red/30 text-brand-red-hover hover:bg-brand-red-light text-xs transition-colors disabled:opacity-60"
+                              >
+                                Delete / মুছুন
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Subcategories Panel Inside Category Card */}
+                        <div className="space-y-3">
+                          <p className="text-[10px] uppercase tracking-wider text-brand-stone font-semibold">
+                            Subcategories ({cat.subcategories?.length || 0})
+                          </p>
+
+                          {/* Existing Subcategories List */}
+                          {cat.subcategories && cat.subcategories.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {cat.subcategories.map((sub) => {
+                                const isEditingSub = editingSubId === sub.id;
+                                const subBusy = savingSubId === sub.id;
+
+                                if (isEditingSub) {
+                                  return (
+                                    <div key={sub.id} className="flex flex-wrap items-center gap-1.5 p-2 bg-[#FAF8F5] border border-brand-crimson/50 rounded-sm">
+                                      <input
+                                        type="text"
+                                        value={editSubEn}
+                                        onChange={(e) => setEditSubEn(e.target.value)}
+                                        placeholder="English"
+                                        className="w-28 px-2 py-1 bg-white border border-brand-border text-xs"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={editSubBn}
+                                        onChange={(e) => setEditSubBn(e.target.value)}
+                                        placeholder="বাংলা"
+                                        className="w-28 px-2 py-1 bg-white border border-brand-border text-xs font-bengali"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={subBusy}
+                                        onClick={() => handleUpdateSubcategory(sub.id)}
+                                        className="px-2.5 py-1 bg-brand-crimson text-white text-[11px] font-medium"
+                                      >
+                                        {subBusy ? '...' : 'Save'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingSubId(null)}
+                                        className="px-2 py-1 border border-brand-border text-[11px] text-brand-stone"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#FAF8F5] border border-brand-border rounded-full text-xs"
+                                  >
+                                    <span className="font-medium text-brand-black">{sub.name_en}</span>
+                                    <span className="text-brand-stone">&bull;</span>
+                                    <span className="font-bengali text-brand-crimson">{sub.name_bn}</span>
+                                    <button
+                                      type="button"
+                                      title="Edit subcategory"
+                                      onClick={() => {
+                                        setEditingSubId(sub.id);
+                                        setEditSubEn(sub.name_en);
+                                        setEditSubBn(sub.name_bn);
+                                      }}
+                                      className="text-brand-stone hover:text-brand-black ml-1"
+                                    >
+                                      ✏️
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={subBusy}
+                                      title="Delete subcategory"
+                                      onClick={() => handleDeleteSubcategory(sub)}
+                                      className="text-brand-stone hover:text-brand-crimson disabled:opacity-50"
+                                    >
+                                      🗑️
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-brand-stone italic">No subcategories yet.</p>
+                          )}
+
+                          {/* Inline Add Subcategory Bar */}
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={draft.en}
+                              onChange={(e) =>
+                                setSubDrafts((prev) => ({
+                                  ...prev,
+                                  [cat.id]: { ...draft, en: e.target.value },
+                                }))
+                              }
+                              placeholder="New Subcategory (EN, e.g. Muslin)"
+                              className="w-48 px-2.5 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={draft.bn}
+                              onChange={(e) =>
+                                setSubDrafts((prev) => ({
+                                  ...prev,
+                                  [cat.id]: { ...draft, bn: e.target.value },
+                                }))
+                              }
+                              placeholder="বাংলা নাম (যেমন: মসলিন)"
+                              className="w-44 px-2.5 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black font-bengali focus:border-brand-crimson focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={addingSubForCatId === cat.id || !draft.en?.trim()}
+                              onClick={() => handleCreateSubcategory(cat.id)}
+                              className="px-3.5 py-1.5 bg-brand-black hover:bg-brand-crimson disabled:opacity-50 text-white text-xs font-medium transition-colors"
+                            >
+                              {addingSubForCatId === cat.id ? 'Adding...' : '+ Add / যোগ করুন'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ─── PRODUCTS TAB ─── */}
           {activeTab === 'products' && (

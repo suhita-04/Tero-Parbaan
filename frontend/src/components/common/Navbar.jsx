@@ -49,10 +49,9 @@ export default function Navbar() {
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterMinPrice, setFilterMinPrice] = useState('');
   const [filterMaxPrice, setFilterMaxPrice] = useState('');
-  const [apiCategories, setApiCategories] = useState(DEFAULT_CATEGORIES);
-  const [subcategoriesByCategory, setSubcategoriesByCategory] = useState({
-    saree: DEFAULT_SAREE_SUBS,
-  });
+  const [apiCategories, setApiCategories] = useState([]);
+  const [categoryTree, setCategoryTree] = useState([]);
+  const [subcategoriesByCategory, setSubcategoriesByCategory] = useState({});
 
   const dropdownRef = useRef(null);
   const searchContainerRef = useRef(null);
@@ -98,23 +97,30 @@ export default function Navbar() {
       })
       .catch(() => {});
 
-    fetch('/api/categories')
+    fetch('/api/categories', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         if (!data.ok) return;
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
+        if (Array.isArray(data.categoryTree)) {
+          setCategoryTree(data.categoryTree);
+          setApiCategories(data.categoryTree.map((c) => c.name_en));
+          const map = {};
+          for (const cat of data.categoryTree) {
+            map[cat.name_en.toLowerCase()] = (cat.subcategories || []).map((s) => s.name_en);
+          }
+          setSubcategoriesByCategory(map);
+          return;
+        }
+        if (Array.isArray(data.categories)) {
           setApiCategories(data.categories);
         }
         const rawMap = data.subcategoriesByCategory || data.subcategoriesByParent;
         if (rawMap && typeof rawMap === 'object') {
           const normalizedMap = {};
           for (const [key, list] of Object.entries(rawMap)) {
-            if (Array.isArray(list) && list.length > 0) {
+            if (Array.isArray(list)) {
               normalizedMap[String(key).trim().toLowerCase()] = list;
             }
-          }
-          if (!normalizedMap.saree) {
-            normalizedMap.saree = DEFAULT_SAREE_SUBS;
           }
           setSubcategoriesByCategory(normalizedMap);
         }
@@ -123,23 +129,47 @@ export default function Navbar() {
   }, []);
 
   const menuCategories = useMemo(() => {
-    const seen = new Set();
-    const mergedNames = [];
-    for (const name of [...DEFAULT_CATEGORIES, ...apiCategories]) {
-      const clean = String(name || '').trim();
-      if (!clean) continue;
-      const lower = clean.toLowerCase();
-      if (!seen.has(lower)) {
-        seen.add(lower);
-        mergedNames.push(clean);
-      }
+    if (categoryTree.length > 0) {
+      return categoryTree.map((cat) => {
+        const lower = cat.name_en.toLowerCase();
+        const label =
+          language === 'bn'
+            ? cat.name_bn || translateCategoryLabel(t, cat.name_en)
+            : cat.name_en;
+        const slug = CATEGORY_SLUG_MAP[lower] || cat.slug || lower;
+        const rawSubs = (cat.subcategories || []).map((s) => s.name_en);
+        const subLabels = {};
+        for (const s of cat.subcategories || []) {
+          subLabels[s.name_en.toLowerCase()] =
+            language === 'bn'
+              ? s.name_bn || translateSubcategoryLabel(t, s.name_en)
+              : s.name_en;
+        }
+        const allLabel =
+          lower === 'saree'
+            ? t('sub_all')
+            : language === 'bn'
+              ? `সকল ${label}`
+              : `All ${label}`;
+
+        return {
+          name: cat.name_en,
+          name_bn: cat.name_bn,
+          lower,
+          label,
+          slug,
+          allLabel,
+          subcategories: rawSubs,
+          subLabels,
+        };
+      });
     }
 
-    return mergedNames.map((name) => {
+    return apiCategories.map((name) => {
       const lower = name.toLowerCase();
       const label = translateCategoryLabel(t, name);
       const slug = CATEGORY_SLUG_MAP[lower] || lower;
-      const rawSubs = subcategoriesByCategory[lower] || (lower === 'saree' ? DEFAULT_SAREE_SUBS : []);
+      const rawSubs = subcategoriesByCategory[lower] || [];
       const allLabel =
         lower === 'saree'
           ? t('sub_all')
@@ -154,9 +184,10 @@ export default function Navbar() {
         slug,
         allLabel,
         subcategories: rawSubs,
+        subLabels: {},
       };
     });
-  }, [apiCategories, subcategoriesByCategory, t, language]);
+  }, [categoryTree, apiCategories, subcategoriesByCategory, t, language]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -248,7 +279,7 @@ export default function Navbar() {
           key: `sub-${cat.lower}-${sub.toLowerCase()}`,
           en: sub,
           bn: translateSubcategoryLabel(t, sub),
-          label: `${translateSubcategoryLabel(t, sub)} (${cat.label})`,
+          label: `${cat.subLabels?.[sub.toLowerCase()] || translateSubcategoryLabel(t, sub)} (${cat.label})`,
           type: 'subcategory',
           slug: cat.slug,
           subSlug: sub.toLowerCase(),
@@ -879,7 +910,7 @@ export default function Navbar() {
                                         onClick={closeCategoryMenuNow}
                                         className="block px-3 py-2 text-xs text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors whitespace-nowrap"
                                       >
-                                        {translateSubcategoryLabel(t, sub)}
+                                        {cat.subLabels?.[sub.toLowerCase()] || translateSubcategoryLabel(t, sub)}
                                       </Link>
                                     ))}
                                   </div>
@@ -1272,7 +1303,7 @@ export default function Navbar() {
                                 onClick={closeMobileMenu}
                                 className="block py-1 text-brand-stone hover:text-brand-crimson transition-colors"
                               >
-                                {translateSubcategoryLabel(t, sub)}
+                                {cat.subLabels?.[sub.toLowerCase()] || translateSubcategoryLabel(t, sub)}
                               </Link>
                             ))}
                           </div>
