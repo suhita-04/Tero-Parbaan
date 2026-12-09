@@ -46,6 +46,8 @@ export async function ensureTables() {
       media_type     TEXT DEFAULT 'image',
       media_urls     JSONB DEFAULT '[]'::jsonb,
       in_stock       BOOLEAN DEFAULT TRUE,
+      is_featured    BOOLEAN DEFAULT TRUE,
+      display_order  INTEGER DEFAULT 0,
       created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `;
@@ -63,6 +65,16 @@ export async function ensureTables() {
   await sql`
     ALTER TABLE products
     ADD COLUMN IF NOT EXISTS media_urls JSONB DEFAULT '[]'::jsonb
+  `;
+
+  await sql`
+    ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS is_featured BOOLEAN DEFAULT TRUE
+  `;
+
+  await sql`
+    ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS display_order INTEGER DEFAULT 0
   `;
 
   await sql`

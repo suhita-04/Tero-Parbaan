@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import ProductGrid from '../components/product/ProductGrid';
-import { MOCK_PRODUCTS } from '../data/mockProducts';
 import { useLanguage, toBengaliNumerals } from '../context/LanguageContext';
 import {
   normalizeApiProduct,
@@ -20,24 +19,27 @@ export default function Shop() {
   const navigate = useNavigate();
   const { t, language, formatPrice } = useLanguage();
 
-  // API products & categories state — fallback to mock/defaults if DB is empty or unreachable
-  const [apiProducts, setApiProducts] = useState(null); // null = not yet fetched
+  // Live API products & categories state (no dummy fallback)
+  const [apiProducts, setApiProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const [dynamicCategories, setDynamicCategories] = useState(DEFAULT_CATEGORIES);
   const [subcategoriesByParent, setSubcategoriesByParent] = useState({
     Saree: DEFAULT_SAREE_SUBS,
   });
 
   useEffect(() => {
-    fetch('/api/products')
+    setProductsLoading(true);
+    fetch('/api/products', { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {
-        if (data.ok && Array.isArray(data.products) && data.products.length > 0) {
+        if (data.ok && Array.isArray(data.products)) {
           setApiProducts(data.products.map(normalizeApiProduct));
         } else {
-          setApiProducts([]); // empty DB → fall back to mock
+          setApiProducts([]);
         }
       })
-      .catch(() => setApiProducts([])); // network error → fall back to mock
+      .catch(() => setApiProducts([]))
+      .finally(() => setProductsLoading(false));
 
     fetch('/api/categories')
       .then(r => r.json())
@@ -52,10 +54,8 @@ export default function Shop() {
       .catch(() => {}); // fall back gracefully to default categories
   }, []);
 
-  // Source: DB products if available, otherwise mock catalog
-  const SOURCE_PRODUCTS = (apiProducts !== null && apiProducts.length > 0)
-    ? apiProducts
-    : MOCK_PRODUCTS;
+  // Live database catalog only
+  const SOURCE_PRODUCTS = apiProducts;
   
   const rawCategory = searchParams.get('category') || 'all';
   const rawSub = searchParams.get('sub') || 'all';
@@ -359,7 +359,31 @@ export default function Shop() {
         )}
 
         {/* 3. Airy Boutique Product Grid or Clean Empty State */}
-        {filteredProducts.length > 0 ? (
+        {productsLoading ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-3 lg:gap-12 xl:gap-14">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="animate-pulse space-y-3">
+                <div className="aspect-[3/4] bg-brand-border/50 rounded-sm" />
+                <div className="h-3 bg-brand-border/50 w-2/3 mx-auto rounded" />
+                <div className="h-3 bg-brand-border/40 w-1/3 mx-auto rounded" />
+              </div>
+            ))}
+          </div>
+        ) : SOURCE_PRODUCTS.length === 0 ? (
+          <div className="max-w-lg mx-auto my-12 bg-white border border-[#C5A059]/35 rounded-2xl p-8 sm:p-10 text-center shadow-xs">
+            <span className="text-xs uppercase tracking-[0.25em] text-brand-gold font-sans font-medium">
+              ✦ {t('brand_name')} ✦
+            </span>
+            <p className="font-serif text-2xl sm:text-3xl text-brand-black mt-3 mb-2">
+              {language === 'bn' ? 'নতুন কালেকশন শীঘ্রই আসছে' : 'New Boutique Collection Coming Soon'}
+            </p>
+            <p className="text-xs sm:text-sm text-brand-stone font-sans font-light">
+              {language === 'bn'
+                ? 'আমাদের আসন্ন নিজস্ব কারুকার্যের শাড়ি ও পোশাকের কালেকশন খুব শীঘ্রই এখানে যুক্ত করা হবে।'
+                : 'Our curated handloom sarees and boutique pieces are being prepared and will appear here shortly.'}
+            </p>
+          </div>
+        ) : filteredProducts.length > 0 ? (
           <ProductGrid products={filteredProducts} />
         ) : (
           <div className="max-w-lg mx-auto my-12 bg-white border border-[#C5A059]/35 rounded-2xl p-8 text-center shadow-xs">

@@ -4,7 +4,6 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useLanguage, toBengaliNumerals } from '../../context/LanguageContext';
 import CustomerAuthModal from '../auth/CustomerAuthModal';
-import { MOCK_PRODUCTS } from '../../data/mockProducts';
 import {
   normalizeApiProduct,
   translateCategoryLabel,
@@ -43,7 +42,7 @@ export default function Navbar() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [customerUser, setCustomerUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [cachedProducts, setCachedProducts] = useState(MOCK_PRODUCTS);
+  const [cachedProducts, setCachedProducts] = useState([]);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -90,10 +89,10 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/products')
+    fetch('/api/products', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
-        if (data.ok && Array.isArray(data.products) && data.products.length > 0) {
+        if (data.ok && Array.isArray(data.products)) {
           setCachedProducts(data.products.map(normalizeApiProduct));
         }
       })

@@ -253,7 +253,7 @@ function ProductForm({
   const empty = {
     id: null, title_en: '', title_bn: '', category: categories[0] || 'Saree',
     subcategory: '', price: '', discount_price: '', fabric: '', description: '',
-    image_url: '', media_type: 'image', in_stock: true,
+    image_url: '', media_type: 'image', in_stock: true, is_featured: true,
   };
 
   const [form, setForm] = useState(
@@ -263,6 +263,7 @@ function ProductForm({
           ...initial,
           discount_price: initial.discount_price ?? '',
           media_type: initial.media_type === 'video' ? 'video' : 'image',
+          is_featured: initial.is_featured !== false,
         }
       : empty
   );
@@ -749,10 +750,20 @@ function ProductForm({
           placeholder="Detailed product description..." className="inp resize-none" />
       </div>
 
-      <div className="flex items-center gap-2">
-        <input type="checkbox" id="in_stock" checked={form.in_stock} onChange={e => set('in_stock', e.target.checked)}
-          className="w-4 h-4 text-brand-crimson border-brand-border rounded focus:ring-brand-crimson" />
-        <label htmlFor="in_stock" className="text-xs text-brand-black font-medium cursor-pointer">In Stock</label>
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="flex items-center gap-2">
+          <input type="checkbox" id="in_stock" checked={form.in_stock} onChange={e => set('in_stock', e.target.checked)}
+            className="w-4 h-4 text-brand-crimson border-brand-border rounded focus:ring-brand-crimson" />
+          <label htmlFor="in_stock" className="text-xs text-brand-black font-medium cursor-pointer">In Stock</label>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input type="checkbox" id="is_featured" checked={form.is_featured !== false} onChange={e => set('is_featured', e.target.checked)}
+            className="w-4 h-4 text-brand-crimson border-brand-border rounded focus:ring-brand-crimson" />
+          <label htmlFor="is_featured" className="text-xs text-brand-black font-medium cursor-pointer font-bengali">
+            ল্যান্ডিং পেজের বুটিক গ্যালারিতে দেখান (Show on Landing Page)
+          </label>
+        </div>
       </div>
 
       <div className="flex gap-3 pt-2">
@@ -781,6 +792,8 @@ export default function ParbondeskDashboard() {
   const [showForm, setShowForm] = useState(false);
   const [editProduct, setEditProduct] = useState(null);
   const [togglingStockId, setTogglingStockId] = useState(null);
+  const [togglingFeaturedId, setTogglingFeaturedId] = useState(null);
+  const [clearingProducts, setClearingProducts] = useState(false);
 
   // Categories state
   const [categoryOptions, setCategoryOptions] = useState(DEFAULT_CATEGORIES);
@@ -952,6 +965,60 @@ export default function ParbondeskDashboard() {
     const data = await res.json();
     if (data.ok) fetchProducts();
     else alert(data.error || 'Delete failed');
+  };
+
+  const handleToggleFeatured = async (product) => {
+    setTogglingFeaturedId(product.id);
+    const nextFeatured = !(product.is_featured !== false);
+    try {
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          id: product.id,
+          is_featured: nextFeatured,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok && data.product) {
+        setProducts(prev => prev.map(p => (p.id === product.id ? data.product : p)));
+      } else {
+        alert(data.error || 'Failed to update landing page visibility');
+      }
+    } catch {
+      alert('Network error updating landing page visibility');
+    } finally {
+      setTogglingFeaturedId(null);
+    }
+  };
+
+  const handleClearAllProducts = async () => {
+    if (
+      !window.confirm(
+        'সব ডামি/টেস্ট প্রোডাক্ট কি স্থায়ীভাবে মুছে ফেলতে চান? (Are you sure you want to delete ALL products from the database? This cannot be undone.)'
+      )
+    ) {
+      return;
+    }
+    setClearingProducts(true);
+    try {
+      const res = await fetch('/api/products?all=true', {
+        method: 'DELETE',
+        headers: authHeader,
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setProducts([]);
+        setShowForm(false);
+        setEditProduct(null);
+      } else {
+        alert(data.error || 'Failed to clear products');
+      }
+    } catch {
+      alert('Network error clearing products');
+    } finally {
+      setClearingProducts(false);
+    }
   };
 
   // ── Settings API ──
@@ -1505,14 +1572,28 @@ export default function ParbondeskDashboard() {
           {/* ─── PRODUCTS TAB ─── */}
           {activeTab === 'products' && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-serif text-xl text-brand-black">Product Catalog</h2>
-                {!showForm && (
-                  <button onClick={() => { setShowForm(true); setEditProduct(null); }}
-                    className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs uppercase tracking-wider font-sans transition-colors">
-                    + Add Product
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {products.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={clearingProducts}
+                      onClick={handleClearAllProducts}
+                      className="px-3.5 py-2 border border-brand-crimson text-brand-crimson hover:bg-brand-crimson hover:text-white disabled:opacity-50 text-xs font-sans font-medium transition-colors rounded-sm"
+                    >
+                      {clearingProducts
+                        ? 'Clearing...'
+                        : 'সব টেস্ট প্রোডাক্ট মুছুন / Clear All Test Products'}
+                    </button>
+                  )}
+                  {!showForm && (
+                    <button onClick={() => { setShowForm(true); setEditProduct(null); }}
+                      className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs uppercase tracking-wider font-sans transition-colors">
+                      + Add Product
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Add / Edit Form */}
@@ -1559,7 +1640,7 @@ export default function ParbondeskDashboard() {
                   <table className="w-full text-xs font-sans">
                     <thead>
                       <tr className="bg-[#FAF8F5] border-b border-brand-border">
-                        {['Media', 'Title', 'Category', 'Price ৳', 'Stock', 'Actions'].map(h => (
+                        {['Media', 'Title', 'Category', 'Price ৳', 'Stock', 'Landing Page', 'Actions'].map(h => (
                           <th key={h} className="px-4 py-3 text-left text-[10px] uppercase tracking-wider text-brand-stone font-semibold">{h}</th>
                         ))}
                       </tr>
@@ -1625,6 +1706,27 @@ export default function ParbondeskDashboard() {
                                 p.in_stock ? 'text-emerald-700' : 'text-brand-red'
                               }`}>
                                 {togglingStockId === p.id ? 'Saving...' : p.in_stock ? 'In Stock' : 'Out of Stock'}
+                              </span>
+                            </button>
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              disabled={togglingFeaturedId === p.id}
+                              onClick={() => handleToggleFeatured(p)}
+                              title="Toggle visibility on Landing Page Boutique Gallery"
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors disabled:opacity-60 ${
+                                p.is_featured !== false
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
+                              }`}
+                            >
+                              <span>
+                                {togglingFeaturedId === p.id
+                                  ? 'Saving...'
+                                  : p.is_featured !== false
+                                    ? '🏠 ল্যান্ডিং পেজে আছে'
+                                    : 'লুকানো (Hidden)'}
                               </span>
                             </button>
                           </td>

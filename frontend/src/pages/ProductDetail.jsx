@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { MOCK_PRODUCTS } from '../data/mockProducts';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import ProductMedia from '../components/product/ProductMedia';
@@ -22,27 +21,23 @@ export default function ProductDetail() {
   const { addToCart } = useCart();
   const { t, formatPrice, getLocalizedField, language } = useLanguage();
 
-  const isDbRoute = String(id).startsWith('db-');
-  const mockMatch = MOCK_PRODUCTS.find((p) => String(p.id) === String(id));
   const [dbProduct, setDbProduct] = useState(null);
-  const [loadingDb, setLoadingDb] = useState(isDbRoute);
+  const [loadingDb, setLoadingDb] = useState(true);
 
   useEffect(() => {
-    if (!isDbRoute) {
-      setDbProduct(null);
-      setLoadingDb(false);
-      return;
-    }
-
     let cancelled = false;
     setLoadingDb(true);
-    fetch('/api/products')
+    fetch('/api/products', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
         if (data.ok && Array.isArray(data.products)) {
-          const found = data.products.find((p) => `db-${p.id}` === String(id));
+          const found = data.products.find(
+            (p) => `db-${p.id}` === String(id) || String(p.id) === String(id)
+          );
           setDbProduct(found ? normalizeApiProduct(found) : null);
+        } else {
+          setDbProduct(null);
         }
       })
       .catch(() => {
@@ -55,11 +50,11 @@ export default function ProductDetail() {
     return () => {
       cancelled = true;
     };
-  }, [id, isDbRoute]);
+  }, [id]);
 
-  const product = dbProduct || mockMatch || MOCK_PRODUCTS[0];
+  const product = dbProduct;
 
-  const categoryLower = product.category?.toLowerCase() || '';
+  const categoryLower = product?.category?.toLowerCase() || '';
   const isBlouseOrKurti = categoryLower === 'blouse' || categoryLower === 'kurti';
   const isSaree = categoryLower === 'saree';
   const isStole = categoryLower === 'stole';
@@ -72,12 +67,35 @@ export default function ProductDetail() {
   useEffect(() => {
     setSelectedSize(isBlouseOrKurti ? '38' : 'Free Size');
     setActiveMediaIndex(0);
-  }, [isBlouseOrKurti, product.id]);
+  }, [isBlouseOrKurti, product?.id]);
 
   if (loadingDb) {
     return (
       <div className="bg-brand-canvas min-h-screen flex items-center justify-center py-20">
         <p className="font-serif text-lg text-brand-stone">Loading...</p>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="bg-brand-canvas min-h-screen flex items-center justify-center py-20 px-4">
+        <div className="max-w-md w-full bg-white border border-[#C5A059]/35 rounded-2xl p-8 text-center shadow-xs">
+          <h2 className="font-serif text-2xl text-brand-black mb-2">
+            {language === 'bn' ? 'পোশাকটি পাওয়া যায়নি' : 'Product Not Found'}
+          </h2>
+          <p className="text-xs sm:text-sm text-brand-stone font-sans mb-6">
+            {language === 'bn'
+              ? 'এই পোশাকটি বর্তমানে স্টকে নেই অথবা সরানো হয়েছে।'
+              : 'This boutique piece is currently unavailable or has been removed.'}
+          </p>
+          <Link
+            to="/shop"
+            className="inline-flex items-center justify-center px-6 py-2.5 rounded-lg bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs uppercase tracking-wider font-medium transition-colors"
+          >
+            {language === 'bn' ? 'সব কালেকশন দেখুন' : 'Explore Collection'}
+          </Link>
+        </div>
       </div>
     );
   }

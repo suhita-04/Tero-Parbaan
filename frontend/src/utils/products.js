@@ -86,6 +86,9 @@ export function normalizeApiProduct(p) {
     mediaItems,
     in_stock: p.in_stock !== false,
     inStock: p.in_stock !== false,
+    is_featured: p.is_featured !== false,
+    isFeatured: p.is_featured !== false,
+    display_order: Number(p.display_order) || 0,
     isFromDb: true,
   };
 }

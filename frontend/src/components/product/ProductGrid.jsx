@@ -1,9 +1,8 @@
 import React from 'react';
 import ProductCard from './ProductCard';
-import { MOCK_PRODUCTS } from '../../data/mockProducts';
 import { useLanguage } from '../../context/LanguageContext';
 
-export default function ProductGrid({ products = MOCK_PRODUCTS }) {
+export default function ProductGrid({ products = [] }) {
   const { t } = useLanguage();
 
   if (!products || products.length === 0) {

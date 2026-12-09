@@ -94,9 +94,21 @@ export default async function handler(req, res) {
     await ensureTables();
     const sql = getDb();
 
-    // GET /api/products — public
+    // GET /api/products — public (supports ?featured=true)
     if (req.method === 'GET') {
-      const products = await sql`SELECT * FROM products ORDER BY created_at DESC`;
+      const url = new URL(req.url || '/api/products', 'http://localhost');
+      const featuredOnly = url.searchParams.get('featured') === 'true';
+
+      const products = featuredOnly
+        ? await sql`
+            SELECT * FROM products
+            WHERE is_featured IS NOT FALSE
+            ORDER BY display_order ASC, created_at DESC
+          `
+        : await sql`
+            SELECT * FROM products
+            ORDER BY display_order ASC, created_at DESC
+          `;
       return res.status(200).json({ ok: true, products: products.map(normalizeDbProductRow) });
     }
 
@@ -121,6 +133,8 @@ export default async function handler(req, res) {
         media_items,
         media_urls,
         in_stock,
+        is_featured,
+        display_order,
       } = req.body || {};
       if (!title_en || !category || !price) {
         return res.status(400).json({ ok: false, error: 'title_en, category, and price are required' });
@@ -135,10 +149,12 @@ export default async function handler(req, res) {
         discount_price !== undefined && discount_price !== null && discount_price !== '' && Number(discount_price) > 0
           ? Number(discount_price)
           : null;
+      const normalizedFeatured = is_featured !== false;
+      const normalizedDisplayOrder = Number(display_order) || 0;
       const [product] = await sql`
-        INSERT INTO products (title_en, title_bn, category, subcategory, price, discount_price, fabric, description, image_url, media_type, media_urls, in_stock)
+        INSERT INTO products (title_en, title_bn, category, subcategory, price, discount_price, fabric, description, image_url, media_type, media_urls, in_stock, is_featured, display_order)
         VALUES (${title_en}, ${title_bn || null}, ${category}, ${subcategory || null}, ${Number(price)}, ${normalizedDiscountPrice},
-                ${fabric || null}, ${description || null}, ${imageUrl}, ${mediaType}, ${JSON.stringify(mediaUrls)}::jsonb, ${in_stock !== false})
+                ${fabric || null}, ${description || null}, ${imageUrl}, ${mediaType}, ${JSON.stringify(mediaUrls)}::jsonb, ${in_stock !== false}, ${normalizedFeatured}, ${normalizedDisplayOrder})
         RETURNING *
       `;
       return res.status(201).json({ ok: true, product: normalizeDbProductRow(product) });
@@ -162,6 +178,8 @@ export default async function handler(req, res) {
         media_items,
         media_urls,
         in_stock,
+        is_featured,
+        display_order,
       } = body;
       if (!id) return res.status(400).json({ ok: false, error: 'id is required' });
 
@@ -186,6 +204,10 @@ export default async function handler(req, res) {
       const nextFabric = fabric !== undefined ? (fabric || null) : existing.fabric;
       const nextDescription = description !== undefined ? (description || null) : existing.description;
       const nextInStock = in_stock !== undefined ? (in_stock !== false) : existing.in_stock;
+      const nextIsFeatured =
+        is_featured !== undefined ? (is_featured !== false) : (existing.is_featured !== false);
+      const nextDisplayOrder =
+        display_order !== undefined ? (Number(display_order) || 0) : (Number(existing.display_order) || 0);
 
       let nextDiscountPrice = existing.discount_price ?? null;
       if ('discount_price' in body) {
@@ -211,15 +233,23 @@ export default async function handler(req, res) {
           image_url = ${mediaResolved.imageUrl},
           media_type = ${mediaResolved.mediaType},
           media_urls = ${JSON.stringify(mediaResolved.mediaUrls)}::jsonb,
-          in_stock = ${nextInStock}
+          in_stock = ${nextInStock},
+          is_featured = ${nextIsFeatured},
+          display_order = ${nextDisplayOrder}
         WHERE id = ${Number(id)}
         RETURNING *
       `;
       return res.status(200).json({ ok: true, product: normalizeDbProductRow(product) });
     }
 
-    // DELETE — remove product
+    // DELETE — remove single product or bulk clear all (?all=true)
     if (req.method === 'DELETE') {
+      const url = new URL(req.url || '/api/products', 'http://localhost');
+      const deleteAll = url.searchParams.get('all') === 'true' || req.body?.all === true;
+      if (deleteAll) {
+        await sql`DELETE FROM products`;
+        return res.status(200).json({ ok: true, clearedAll: true });
+      }
       const { id } = req.body || {};
       if (!id) return res.status(400).json({ ok: false, error: 'id is required' });
       await sql`DELETE FROM products WHERE id = ${Number(id)}`;
