@@ -3,23 +3,23 @@ import { Link } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 
 // =========================================================================
-// PASTEL BANNER IMAGES (Easily swappable with local '/images/banner-1.jpg', etc.)
+// HERO COLLAGE IMAGES (Sequential Left-to-Right: /1.jpg, /2.jpg, /3.jpg)
 // =========================================================================
 export const BANNER_IMAGES = [
   {
     id: 1,
-    url: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1200&q=85',
-    alt: 'Pastel Handloom Silk Saree Drape with Antique Gold Zari',
+    url: '/1.jpg',
+    alt: 'Tero Parbaan Heritage Saree Collection — Left Panel',
   },
   {
     id: 2,
-    url: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1200&q=85',
-    alt: 'Pure Dhakai Jamdani Muslin Sheer Pastel Textile',
+    url: '/2.jpg',
+    alt: 'Tero Parbaan Heritage Saree Collection — Center Panel',
   },
   {
     id: 3,
-    url: 'https://images.unsplash.com/photo-1583391733975-dd2d0865d8c3?auto=format&fit=crop&w=1200&q=85',
-    alt: 'Handwoven Pastel Bengal Tangail Taant Fabric',
+    url: '/3.jpg',
+    alt: 'Tero Parbaan Heritage Saree Collection — Right Panel',
   },
 ];
 
@@ -30,70 +30,21 @@ export default function Hero() {
     <section className="relative w-full h-[460px] md:h-[560px] overflow-hidden bg-brand-canvas select-none">
       
       {/* =====================================================================
-          1. ANGULAR DIAGONAL SPLIT BANNER (3 Image Panels)
+          1. 3-COLUMN SEQUENTIAL BACKGROUND COLLAGE (/1.jpg, /2.jpg, /3.jpg)
           ===================================================================== */}
       <div className="absolute inset-0 w-full h-full bg-[#FAF8F5]">
-        
-        {/* Panel 1: Left Angular Slice */}
-        <div className="absolute inset-0 w-full h-full panel-diagonal-1 overflow-hidden z-0">
-          <img
-            src={BANNER_IMAGES[0].url}
-            alt={BANNER_IMAGES[0].alt}
-            className="w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-1000 ease-out"
-            loading="eager"
-          />
+        <div className="grid grid-cols-3 w-full h-full divide-x divide-[#C5A059]/35">
+          {BANNER_IMAGES.map((img) => (
+            <div key={img.id} className="relative w-full h-full overflow-hidden">
+              <img
+                src={img.url}
+                alt={img.alt}
+                className="w-full h-full object-cover object-[center_20%] transform hover:scale-105 transition-transform duration-1000 ease-out"
+                loading="eager"
+              />
+            </div>
+          ))}
         </div>
-
-        {/* Panel 2: Center Angular Slice */}
-        <div className="absolute inset-0 w-full h-full panel-diagonal-2 overflow-hidden z-0">
-          <img
-            src={BANNER_IMAGES[1].url}
-            alt={BANNER_IMAGES[1].alt}
-            className="w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-1000 ease-out"
-            loading="eager"
-          />
-        </div>
-
-        {/* Panel 3: Right Angular Slice */}
-        <div className="absolute inset-0 w-full h-full panel-diagonal-3 overflow-hidden z-0">
-          <img
-            src={BANNER_IMAGES[2].url}
-            alt={BANNER_IMAGES[2].alt}
-            className="w-full h-full object-cover object-center transform hover:scale-105 transition-transform duration-1000 ease-out"
-            loading="eager"
-          />
-        </div>
-
-        {/* Crisp Diagonal Dividers (SVG overlay matching polygon seam angles) */}
-        {/* Desktop Divider Lines (md and up) */}
-        <svg
-          className="hidden md:block absolute inset-0 w-full h-full pointer-events-none z-10"
-          preserveAspectRatio="none"
-          viewBox="0 0 100 100"
-        >
-          {/* Seam 1: Ivory base border + Antique Gold Hairline */}
-          <line x1="38" y1="0" x2="28" y2="100" stroke="#FAF8F5" strokeWidth="4" vectorEffect="non-scaling-stroke" />
-          <line x1="38" y1="0" x2="28" y2="100" stroke="#C5A059" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-
-          {/* Seam 2: Ivory base border + Antique Gold Hairline */}
-          <line x1="72" y1="0" x2="62" y2="100" stroke="#FAF8F5" strokeWidth="4" vectorEffect="non-scaling-stroke" />
-          <line x1="72" y1="0" x2="62" y2="100" stroke="#C5A059" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        </svg>
-
-        {/* Mobile Divider Lines (< md) */}
-        <svg
-          className="md:hidden absolute inset-0 w-full h-full pointer-events-none z-10"
-          preserveAspectRatio="none"
-          viewBox="0 0 100 100"
-        >
-          {/* Mobile Seam 1 */}
-          <line x1="36" y1="0" x2="30" y2="100" stroke="#FAF8F5" strokeWidth="3.5" vectorEffect="non-scaling-stroke" />
-          <line x1="36" y1="0" x2="30" y2="100" stroke="#C5A059" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-
-          {/* Mobile Seam 2 */}
-          <line x1="71" y1="0" x2="65" y2="100" stroke="#FAF8F5" strokeWidth="3.5" vectorEffect="non-scaling-stroke" />
-          <line x1="71" y1="0" x2="65" y2="100" stroke="#C5A059" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-        </svg>
 
         {/* ===================================================================
             2. PASTEL-IVORY FROSTED GRADIENT OVERLAY
