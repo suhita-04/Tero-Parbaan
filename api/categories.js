@@ -39,8 +39,13 @@ async function getCategoriesPayload(sql) {
   }
 
   const catById = {};
-  const categoryTree = catRows.map((c) => {
+  const catSeenLower = new Set();
+  const categoryTree = [];
+
+  for (const c of catRows) {
     const cKey = String(c.name_en || '').trim().toLowerCase();
+    if (!cKey || catSeenLower.has(cKey)) continue;
+    catSeenLower.add(cKey);
     const item = {
       id: c.id,
       name_en: c.name_en,
@@ -49,16 +54,19 @@ async function getCategoriesPayload(sql) {
       sort_order: Number(c.sort_order) || 0,
       product_count: catProductCounts[cKey] || 0,
       subcategories: [],
+      _subSeen: new Set(),
     };
     catById[c.id] = item;
-    return item;
-  });
+    categoryTree.push(item);
+  }
 
   for (const s of subRows) {
     const parent = catById[s.category_id];
     if (!parent) continue;
     const cKey = String(parent.name_en || '').trim().toLowerCase();
     const sKey = String(s.name_en || '').trim().toLowerCase();
+    if (!sKey || parent._subSeen.has(sKey)) continue;
+    parent._subSeen.add(sKey);
     parent.subcategories.push({
       id: s.id,
       category_id: s.category_id,
@@ -68,6 +76,10 @@ async function getCategoriesPayload(sql) {
       sort_order: Number(s.sort_order) || 0,
       product_count: subProductCounts[`${cKey}::${sKey}`] || 0,
     });
+  }
+
+  for (const cat of categoryTree) {
+    delete cat._subSeen;
   }
 
   // Derived compatibility maps (strictly from DB rows — zero hardcoded defaults)
@@ -110,8 +122,9 @@ export default async function handler(req, res) {
     await ensureTables();
     const sql = getDb();
 
-    // GET /api/categories — public
+    // GET /api/categories — public (never cache)
     if (req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       const payload = await getCategoriesPayload(sql);
       return res.status(200).json({ ok: true, ...payload });
     }
@@ -146,7 +159,7 @@ export default async function handler(req, res) {
         if (dupCat) {
           return res.status(409).json({
             ok: false,
-            error: 'Category already exists / এই ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+            error: 'Already exists / এটি ইতিমধ্যে রয়েছে',
           });
         }
 
@@ -196,7 +209,7 @@ export default async function handler(req, res) {
       if (dupSub) {
         return res.status(409).json({
           ok: false,
-          error: 'Subcategory already exists in this category / এই ক্যাটাগরিতে এই সাব-ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+          error: 'Already exists / এটি ইতিমধ্যে রয়েছে',
         });
       }
 
@@ -237,13 +250,16 @@ export default async function handler(req, res) {
         const [dupCat] = await sql`
           SELECT id FROM categories
           WHERE id != ${Number(id)}
-            AND LOWER(TRIM(name_en)) = LOWER(${nextEn})
+            AND (
+              LOWER(TRIM(name_en)) = LOWER(${nextEn})
+              OR (${nextBn} <> '' AND TRIM(name_bn) = ${nextBn})
+            )
           LIMIT 1
         `;
         if (dupCat) {
           return res.status(409).json({
             ok: false,
-            error: 'Category already exists / এই ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+            error: 'Already exists / এটি ইতিমধ্যে রয়েছে',
           });
         }
 
@@ -293,13 +309,16 @@ export default async function handler(req, res) {
         SELECT id FROM subcategories
         WHERE id != ${Number(id)}
           AND category_id = ${nextCatId}
-          AND LOWER(TRIM(name_en)) = LOWER(${nextEn})
+          AND (
+            LOWER(TRIM(name_en)) = LOWER(${nextEn})
+            OR (${nextBn} <> '' AND TRIM(name_bn) = ${nextBn})
+          )
         LIMIT 1
       `;
       if (dupSub) {
         return res.status(409).json({
           ok: false,
-          error: 'Subcategory already exists in this category / এই ক্যাটাগরিতে এই সাব-ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+          error: 'Already exists / এটি ইতিমধ্যে রয়েছে',
         });
       }
 

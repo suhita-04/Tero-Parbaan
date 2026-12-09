@@ -102,11 +102,34 @@ export default function Navbar() {
       .then((data) => {
         if (!data.ok) return;
         if (Array.isArray(data.categoryTree)) {
-          setCategoryTree(data.categoryTree);
-          setApiCategories(data.categoryTree.map((c) => c.name_en));
-          const map = {};
+          const seenCatIds = new Set();
+          const seenCatNames = new Set();
+          const dedupedTree = [];
+
           for (const cat of data.categoryTree) {
-            map[cat.name_en.toLowerCase()] = (cat.subcategories || []).map((s) => s.name_en);
+            const key = String(cat.name_en || '').trim().toLowerCase();
+            if (!key || seenCatIds.has(cat.id) || seenCatNames.has(key)) continue;
+            seenCatIds.add(cat.id);
+            seenCatNames.add(key);
+
+            const seenSubIds = new Set();
+            const seenSubNames = new Set();
+            const dedupedSubs = [];
+            for (const sub of cat.subcategories || []) {
+              const sKey = String(sub.name_en || '').trim().toLowerCase();
+              if (!sKey || seenSubIds.has(sub.id) || seenSubNames.has(sKey)) continue;
+              seenSubIds.add(sub.id);
+              seenSubNames.add(sKey);
+              dedupedSubs.push(sub);
+            }
+            dedupedTree.push({ ...cat, subcategories: dedupedSubs });
+          }
+
+          setCategoryTree(dedupedTree);
+          setApiCategories(dedupedTree.map((c) => c.name_en));
+          const map = {};
+          for (const cat of dedupedTree) {
+            map[cat.name_en.toLowerCase()] = cat.subcategories.map((s) => s.name_en);
           }
           setSubcategoriesByCategory(map);
           return;

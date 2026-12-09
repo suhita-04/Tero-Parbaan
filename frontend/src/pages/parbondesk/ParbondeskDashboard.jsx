@@ -900,7 +900,37 @@ export default function ParbondeskDashboard() {
   const applyCategoriesPayload = useCallback((data) => {
     if (!data) return;
     if (Array.isArray(data.categoryTree)) {
-      setCategoryTree(data.categoryTree);
+      const seenCatIds = new Set();
+      const seenCatNames = new Set();
+      const dedupedTree = [];
+
+      for (const cat of data.categoryTree) {
+        const key = String(cat.name_en || '').trim().toLowerCase();
+        if (!key || seenCatIds.has(cat.id) || seenCatNames.has(key)) continue;
+        seenCatIds.add(cat.id);
+        seenCatNames.add(key);
+
+        const seenSubIds = new Set();
+        const seenSubNames = new Set();
+        const dedupedSubs = [];
+        for (const sub of cat.subcategories || []) {
+          const sKey = String(sub.name_en || '').trim().toLowerCase();
+          if (!sKey || seenSubIds.has(sub.id) || seenSubNames.has(sKey)) continue;
+          seenSubIds.add(sub.id);
+          seenSubNames.add(sKey);
+          dedupedSubs.push(sub);
+        }
+        dedupedTree.push({ ...cat, subcategories: dedupedSubs });
+      }
+
+      setCategoryTree(dedupedTree);
+      setCategoryOptions(dedupedTree.map((c) => c.name_en));
+      const nextMap = {};
+      for (const c of dedupedTree) {
+        nextMap[c.name_en] = c.subcategories.map((s) => s.name_en);
+      }
+      setSubcategoriesByParent(nextMap);
+      return;
     }
     if (Array.isArray(data.categories)) {
       setCategoryOptions(data.categories);

@@ -272,15 +272,18 @@ export async function ensureTables() {
   `;
 
   // Enforce strict case-insensitive uniqueness at the database level
-  await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_unique_name
-    ON categories (LOWER(TRIM(name_en)))
-  `;
-
-  await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_subcategories_unique_cat_name
-    ON subcategories (category_id, LOWER(TRIM(name_en)))
-  `;
+  try {
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_unique_name
+      ON categories (LOWER(TRIM(name_en)))
+    `;
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_subcategories_unique_cat_name
+      ON subcategories (category_id, LOWER(TRIM(name_en)))
+    `;
+  } catch (idxErr) {
+    console.error('[ensureTables] unique index creation warning:', idxErr.message);
+  }
 
   await sql`
     CREATE TABLE IF NOT EXISTS orders (
