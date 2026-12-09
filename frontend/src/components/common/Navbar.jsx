@@ -1,9 +1,22 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { SlidersHorizontal } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useLanguage, toBengaliNumerals } from '../../context/LanguageContext';
 import CustomerAuthModal from '../auth/CustomerAuthModal';
-import { translateCategoryLabel, translateSubcategoryLabel } from '../../utils/products';
+import { MOCK_PRODUCTS } from '../../data/mockProducts';
+import {
+  normalizeApiProduct,
+  translateCategoryLabel,
+  translateSubcategoryLabel,
+  POPULAR_SEARCHES,
+  PRICE_PRESETS,
+  buildShopSearchUrl,
+  scoreAndMatchProduct,
+  getEffectivePrice,
+  hasDiscount,
+  isVideoMedia,
+} from '../../utils/products';
 import { FACEBOOK_URL, INSTAGRAM_URL } from '../../config/social';
 
 const DEFAULT_CATEGORIES = ['Saree', 'Blouse', 'Kurti', 'Stole'];
@@ -30,12 +43,20 @@ export default function Navbar() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [customerUser, setCustomerUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [cachedProducts, setCachedProducts] = useState(MOCK_PRODUCTS);
+  const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
+  const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterMinPrice, setFilterMinPrice] = useState('');
+  const [filterMaxPrice, setFilterMaxPrice] = useState('');
   const [apiCategories, setApiCategories] = useState(DEFAULT_CATEGORIES);
   const [subcategoriesByCategory, setSubcategoriesByCategory] = useState({
     saree: DEFAULT_SAREE_SUBS,
   });
 
   const dropdownRef = useRef(null);
+  const searchContainerRef = useRef(null);
   const closeTimeoutRef = useRef(null);
 
   const clearCloseTimer = () => {
@@ -69,6 +90,15 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
+    fetch('/api/products')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok && Array.isArray(data.products) && data.products.length > 0) {
+          setCachedProducts(data.products.map(normalizeApiProduct));
+        }
+      })
+      .catch(() => {});
+
     fetch('/api/categories')
       .then((r) => r.json())
       .then((data) => {
@@ -129,11 +159,15 @@ export default function Navbar() {
     });
   }, [apiCategories, subcategoriesByCategory, t, language]);
 
-  // Close dropdown on outside click
+  // Close dropdowns on outside click
   useEffect(() => {
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         closeCategoryMenuNow();
+      }
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target)) {
+        setIsSearchDropdownOpen(false);
+        setIsFilterPopoverOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -157,27 +191,166 @@ export default function Navbar() {
     return () => window.removeEventListener('tp_customer_change', loadCustomer);
   }, []);
 
-  // Close menus on route change
+  // Close menus & sync filter state with URL on route change
   useEffect(() => {
     setIsMobileMenuOpen(false);
     setIsCategoryDropdownOpen(false);
     setHoveredCategory(null);
     setExpandedMobileCategory(null);
+    setIsSearchDropdownOpen(false);
+    setIsFilterPopoverOpen(false);
+    setIsMobileFilterOpen(false);
+
+    if (location.pathname === '/shop') {
+      const params = new URLSearchParams(location.search);
+      setFilterCategory(params.get('category') || 'all');
+      setFilterMinPrice(params.get('minPrice') || '');
+      setFilterMaxPrice(params.get('maxPrice') || '');
+    }
   }, [location.pathname, location.search]);
 
   const closeMobileMenu = () => {
     setIsMobileMenuOpen(false);
     setIsMobileCategoryOpen(false);
     setExpandedMobileCategory(null);
+    setIsSearchDropdownOpen(false);
+    setIsFilterPopoverOpen(false);
+    setIsMobileFilterOpen(false);
   };
+
+  const hasActiveFilter =
+    (filterCategory && filterCategory.toLowerCase() !== 'all') ||
+    Boolean(String(filterMinPrice).trim()) ||
+    Boolean(String(filterMaxPrice).trim());
+
+  // Live bilingual search suggestions & product matching (prefix-prioritized)
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return {
+        relatedSearches: POPULAR_SEARCHES,
+        matchedProducts: [],
+      };
+    }
+
+    // 1. Related categories, subcategories, and popular keywords
+    const candidateTerms = [];
+    for (const cat of menuCategories) {
+      candidateTerms.push({
+        key: `cat-${cat.lower}`,
+        en: cat.name,
+        bn: translateCategoryLabel(() => '', cat.name) || cat.label,
+        label: cat.label,
+        type: 'category',
+        slug: cat.slug,
+      });
+      for (const sub of cat.subcategories) {
+        candidateTerms.push({
+          key: `sub-${cat.lower}-${sub.toLowerCase()}`,
+          en: sub,
+          bn: translateSubcategoryLabel(t, sub),
+          label: `${translateSubcategoryLabel(t, sub)} (${cat.label})`,
+          type: 'subcategory',
+          slug: cat.slug,
+          subSlug: sub.toLowerCase(),
+        });
+      }
+    }
+    for (const pop of POPULAR_SEARCHES) {
+      candidateTerms.push({
+        key: `pop-${pop.key}`,
+        en: pop.en,
+        bn: pop.bn,
+        label: language === 'bn' ? pop.bn : pop.en,
+        type: pop.type,
+        slug: pop.slug,
+        query: pop.query,
+      });
+    }
+
+    const scoredTerms = [];
+    const seenLabels = new Set();
+    for (const item of candidateTerms) {
+      const enLower = String(item.en || '').toLowerCase();
+      const bnLower = String(item.bn || '').toLowerCase();
+      const lblLower = String(item.label || '').toLowerCase();
+
+      let score = 0;
+      if (enLower.startsWith(q) || bnLower.startsWith(q) || lblLower.startsWith(q)) {
+        score = 3;
+      } else if (
+        enLower.split(/\s+/).some((w) => w.startsWith(q)) ||
+        bnLower.split(/\s+/).some((w) => w.startsWith(q))
+      ) {
+        score = 2;
+      } else if (enLower.includes(q) || bnLower.includes(q) || lblLower.includes(q)) {
+        score = 1;
+      }
+
+      if (score > 0) {
+        const dedupKey = `${enLower}|${item.type}`;
+        if (!seenLabels.has(dedupKey)) {
+          seenLabels.add(dedupKey);
+          scoredTerms.push({ ...item, score });
+        }
+      }
+    }
+    scoredTerms.sort((a, b) => b.score - a.score);
+
+    // 2. Bilingual product matching (prefix prioritized)
+    const scoredProducts = [];
+    for (const p of cachedProducts) {
+      const score = scoreAndMatchProduct(p, q, t);
+      if (score > 0) {
+        scoredProducts.push({ product: p, score });
+      }
+    }
+    scoredProducts.sort((a, b) => b.score - a.score);
+
+    return {
+      relatedSearches: scoredTerms.slice(0, 6),
+      matchedProducts: scoredProducts.slice(0, 6).map((x) => x.product),
+    };
+  }, [searchQuery, menuCategories, cachedProducts, t, language]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery('');
-      closeMobileMenu();
-    }
+    const targetUrl = buildShopSearchUrl({
+      q: searchQuery.trim(),
+      category: filterCategory,
+      minPrice: filterMinPrice,
+      maxPrice: filterMaxPrice,
+    });
+    navigate(targetUrl);
+    setIsSearchDropdownOpen(false);
+    setIsFilterPopoverOpen(false);
+    closeMobileMenu();
+  };
+
+  const handleApplyFilters = () => {
+    const targetUrl = buildShopSearchUrl({
+      q: searchQuery.trim(),
+      category: filterCategory,
+      minPrice: filterMinPrice,
+      maxPrice: filterMaxPrice,
+    });
+    navigate(targetUrl);
+    setIsFilterPopoverOpen(false);
+    setIsSearchDropdownOpen(false);
+    closeMobileMenu();
+  };
+
+  const handleResetFilters = () => {
+    setFilterCategory('all');
+    setFilterMinPrice('');
+    setFilterMaxPrice('');
+  };
+
+  const navigateSuggestion = (url) => {
+    setIsSearchDropdownOpen(false);
+    setIsFilterPopoverOpen(false);
+    closeMobileMenu();
+    navigate(url);
   };
 
   const handleHomeClick = (e) => {
@@ -221,7 +394,304 @@ export default function Navbar() {
         : 'text-brand-stone hover:text-brand-crimson hover:border-brand-crimson border-transparent'
     }`;
 
-  const isCategoryActive = location.pathname === '/shop' && !location.search.includes('search');
+  const isCategoryActive = location.pathname === '/shop' && !location.search.includes('search') && !location.search.includes('q=');
+
+  const renderSearchDropdown = () => {
+    const trimmedQ = searchQuery.trim();
+    const hasMatches =
+      searchResults.relatedSearches.length > 0 || searchResults.matchedProducts.length > 0;
+
+    return (
+      <div className="bg-white border border-[#C5A059]/35 shadow-2xl rounded-xl z-50 overflow-hidden text-left">
+        {!trimmedQ ? (
+          <div className="p-3.5">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-brand-stone font-semibold mb-2.5">
+              {language === 'bn' ? 'জনপ্রিয় সার্চ' : 'Related Searches'}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {POPULAR_SEARCHES.map((item) => {
+                const targetUrl =
+                  item.type === 'category'
+                    ? buildShopSearchUrl({ category: item.slug })
+                    : buildShopSearchUrl({ q: item.query });
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => navigateSuggestion(targetUrl)}
+                    className="px-2.5 py-1 rounded-full text-xs bg-brand-canvas hover:bg-brand-crimson/10 text-brand-black hover:text-brand-crimson border border-brand-border hover:border-brand-crimson/40 transition-colors"
+                  >
+                    {language === 'bn' ? item.bn : item.en}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="max-h-[70vh] overflow-y-auto divide-y divide-brand-border/60">
+            {/* 1. Related Searches & Collections */}
+            {searchResults.relatedSearches.length > 0 && (
+              <div className="p-3">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-brand-stone font-semibold mb-2">
+                  {language === 'bn' ? 'সম্পর্কিত সার্চ ও কালেকশন' : 'Related Searches & Collections'}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {searchResults.relatedSearches.map((item) => {
+                    const targetUrl =
+                      item.type === 'category'
+                        ? buildShopSearchUrl({ category: item.slug })
+                        : item.type === 'subcategory'
+                          ? buildShopSearchUrl({ category: item.slug, sub: item.subSlug })
+                          : buildShopSearchUrl({ q: item.query || item.en });
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => navigateSuggestion(targetUrl)}
+                        className="px-2.5 py-1 rounded-full text-[11px] bg-brand-canvas hover:bg-brand-crimson/10 text-brand-black hover:text-brand-crimson border border-brand-border hover:border-brand-crimson/40 transition-colors"
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 2. Matching Products */}
+            {searchResults.matchedProducts.length > 0 ? (
+              <div className="p-2">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-brand-stone font-semibold px-2 py-1">
+                  {language === 'bn' ? 'মিল পাওয়া পোশাক' : 'Matching Products'}
+                </p>
+                <div className="space-y-1">
+                  {searchResults.matchedProducts.map((product) => {
+                    const effective = getEffectivePrice(product);
+                    const discounted = hasDiscount(product);
+                    const thumbUrl = product.image || product.images?.[0] || '';
+                    const isVid = isVideoMedia(product);
+                    const catLabel = translateCategoryLabel(t, product.category);
+                    const subLabel = product.subcategory
+                      ? translateSubcategoryLabel(t, product.subcategory)
+                      : '';
+
+                    return (
+                      <button
+                        key={product.id}
+                        type="button"
+                        onClick={() => navigateSuggestion(`/product/${product.id}`)}
+                        className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-brand-canvas transition-colors text-left group"
+                      >
+                        <div className="w-11 h-14 rounded-md overflow-hidden bg-brand-canvas border border-brand-border/60 shrink-0 flex items-center justify-center">
+                          {thumbUrl ? (
+                            isVid ? (
+                              <video
+                                src={thumbUrl}
+                                muted
+                                playsInline
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <img
+                                src={thumbUrl}
+                                alt={product.title?.en || product.title?.bn}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+                            )
+                          ) : (
+                            <span className="text-[9px] text-brand-stone">TP</span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-brand-black group-hover:text-brand-crimson truncate">
+                            {language === 'bn'
+                              ? product.title?.bn || product.title?.en
+                              : product.title?.en || product.title?.bn}
+                          </p>
+                          {product.title?.bn && product.title?.en && (
+                            <p className="text-[10px] text-brand-stone truncate">
+                              {language === 'bn' ? product.title.en : product.title.bn}
+                            </p>
+                          )}
+                          <p className="text-[10px] uppercase tracking-wider text-brand-stone/90 mt-0.5 truncate">
+                            {catLabel}
+                            {subLabel ? ` • ${subLabel}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-semibold text-brand-crimson">
+                            {formatPrice(effective)}
+                          </p>
+                          {discounted && (
+                            <p className="text-[10px] text-brand-stone line-through">
+                              {formatPrice(product.price)}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 text-center">
+                <p className="text-xs text-brand-stone">
+                  {language === 'bn'
+                    ? `'${trimmedQ}'-এর জন্য কোনো পোশাক পাওয়া যায়নি`
+                    : `No products found for '${trimmedQ}'`}
+                </p>
+              </div>
+            )}
+
+            {/* Footer View All Action */}
+            {hasMatches && (
+              <div className="p-2 bg-brand-canvas/60">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateSuggestion(
+                      buildShopSearchUrl({
+                        q: trimmedQ,
+                        category: filterCategory,
+                        minPrice: filterMinPrice,
+                        maxPrice: filterMaxPrice,
+                      })
+                    )
+                  }
+                  className="w-full py-2 px-3 rounded-lg text-xs font-semibold text-brand-crimson hover:bg-brand-crimson/10 transition-colors flex items-center justify-between"
+                >
+                  <span>
+                    {language === 'bn' ? 'সব ফলাফল দেখুন' : 'View all results'}
+                  </span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderFilterPanel = () => (
+    <div className="bg-white border border-[#C5A059]/35 shadow-xl rounded-xl p-4 space-y-4 text-left">
+      {/* 1. Filter by Category */}
+      <div>
+        <p className="text-[11px] uppercase tracking-[0.16em] text-brand-black font-semibold mb-2">
+          {language === 'bn' ? 'ক্যাটাগরি অনুযায়ী ফিল্টার' : 'Filter by Category'}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFilterCategory('all')}
+            className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+              filterCategory.toLowerCase() === 'all'
+                ? 'bg-brand-crimson text-white border-brand-crimson font-medium'
+                : 'bg-brand-canvas text-brand-black border-brand-border hover:border-brand-crimson/50'
+            }`}
+          >
+            {language === 'bn' ? 'সব' : 'All'}
+          </button>
+          {menuCategories.map((cat) => {
+            const isSelected = filterCategory.toLowerCase() === cat.slug.toLowerCase() ||
+              filterCategory.toLowerCase() === cat.name.toLowerCase();
+            return (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => setFilterCategory(cat.slug)}
+                className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                  isSelected
+                    ? 'bg-brand-crimson text-white border-brand-crimson font-medium'
+                    : 'bg-brand-canvas text-brand-black border-brand-border hover:border-brand-crimson/50'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Filter by Price */}
+      <div>
+        <p className="text-[11px] uppercase tracking-[0.16em] text-brand-black font-semibold mb-2">
+          {language === 'bn' ? 'মূল্য অনুযায়ী ফিল্টার' : 'Filter by Price'}
+        </p>
+        <div className="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label className="block text-[10px] text-brand-stone mb-1">
+              {language === 'bn' ? 'সর্বনিম্ন মূল্য ৳' : 'Min Price ৳'}
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={filterMinPrice}
+              onChange={(e) => setFilterMinPrice(e.target.value)}
+              placeholder="0"
+              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-brand-border bg-brand-canvas focus:border-brand-crimson focus:outline-none text-brand-black"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] text-brand-stone mb-1">
+              {language === 'bn' ? 'সর্বোচ্চ মূল্য ৳' : 'Max Price ৳'}
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={filterMaxPrice}
+              onChange={(e) => setFilterMaxPrice(e.target.value)}
+              placeholder="50000"
+              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-brand-border bg-brand-canvas focus:border-brand-crimson focus:outline-none text-brand-black"
+            />
+          </div>
+        </div>
+
+        {/* Quick Price Presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {PRICE_PRESETS.map((preset) => {
+            const isActive =
+              String(filterMinPrice) === preset.min && String(filterMaxPrice) === preset.max;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setFilterMinPrice(preset.min);
+                  setFilterMaxPrice(preset.max);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
+                  isActive
+                    ? 'bg-brand-crimson/10 text-brand-crimson border-brand-crimson font-medium'
+                    : 'bg-white text-brand-stone border-brand-border hover:border-brand-gold hover:text-brand-black'
+                }`}
+              >
+                {language === 'bn' ? preset.bn : preset.en}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 3. Action Buttons */}
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-border/60">
+        <button
+          type="button"
+          onClick={handleResetFilters}
+          className="px-3 py-1.5 rounded-lg text-xs font-medium text-brand-stone hover:text-brand-crimson hover:bg-brand-canvas transition-colors"
+        >
+          {language === 'bn' ? 'রিসেট' : 'Reset'}
+        </button>
+        <button
+          type="button"
+          onClick={handleApplyFilters}
+          className="px-4 py-1.5 rounded-lg text-xs font-medium bg-brand-crimson hover:bg-brand-crimson-hover text-white transition-colors shadow-xs"
+        >
+          {language === 'bn' ? 'ফিল্টার প্রয়োগ করুন' : 'Apply Filter'}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -461,35 +931,79 @@ export default function Navbar() {
           {/* Right Utilities: Search Input, Customer Login, Language Toggle, Shopping Cart, Mobile Menu */}
           <div className="flex items-center space-x-2 sm:space-x-3.5 shrink-0">
             
-            {/* Live Compact Search Box with Search Icon */}
-            <form onSubmit={handleSearchSubmit} className="relative hidden md:flex items-center">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('search_dresses')}
-                className="w-36 xl:w-44 focus:w-48 transition-all duration-300 text-xs py-1.5 pl-8 pr-6 bg-brand-canvas border border-brand-border focus:border-brand-crimson rounded-full text-brand-black placeholder-brand-stone/70 focus:outline-none shadow-inner"
-              />
-              <button
-                type="submit"
-                className="absolute left-2.5 text-brand-stone hover:text-brand-crimson transition-colors focus:outline-none"
-                aria-label="Submit search"
-              >
-                <svg className="w-3.5 h-3.5 stroke-[1.8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
-              </button>
-              {searchQuery && (
+            {/* Live Compact Search Box + Filter Popover */}
+            <div ref={searchContainerRef} className="relative hidden md:flex items-center gap-1.5">
+              <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => {
+                    setIsSearchDropdownOpen(true);
+                    setIsFilterPopoverOpen(false);
+                  }}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setIsSearchDropdownOpen(true);
+                  }}
+                  placeholder={t('search_dresses')}
+                  className="w-36 xl:w-44 focus:w-52 transition-all duration-300 text-xs py-1.5 pl-8 pr-6 bg-brand-canvas border border-brand-border focus:border-brand-crimson rounded-full text-brand-black placeholder-brand-stone/70 focus:outline-none shadow-inner"
+                />
                 <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 text-[10px] text-brand-stone hover:text-brand-crimson focus:outline-none"
-                  aria-label="Clear search"
+                  type="submit"
+                  className="absolute left-2.5 text-brand-stone hover:text-brand-crimson transition-colors focus:outline-none"
+                  aria-label="Submit search"
                 >
-                  ✕
+                  <svg className="w-3.5 h-3.5 stroke-[1.8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                  </svg>
                 </button>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 text-[10px] text-brand-stone hover:text-brand-crimson focus:outline-none"
+                    aria-label="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
+              </form>
+
+              {/* Filter Icon Button beside Search */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFilterPopoverOpen((prev) => !prev);
+                  setIsSearchDropdownOpen(false);
+                }}
+                aria-label="Filter products"
+                title={language === 'bn' ? 'ফিল্টার' : 'Filter'}
+                className={`relative p-1.5 rounded-full border transition-colors focus:outline-none ${
+                  isFilterPopoverOpen || hasActiveFilter
+                    ? 'border-brand-crimson bg-brand-crimson/10 text-brand-crimson'
+                    : 'border-brand-border bg-brand-canvas text-brand-stone hover:text-brand-crimson hover:border-brand-crimson/50'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {hasActiveFilter && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-brand-crimson ring-2 ring-white" />
+                )}
+              </button>
+
+              {/* Live Bilingual Search Suggestions Dropdown */}
+              {isSearchDropdownOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 z-50">
+                  {renderSearchDropdown()}
+                </div>
               )}
-            </form>
+
+              {/* Category & Price Filter Popover */}
+              {isFilterPopoverOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-[340px] z-50">
+                  {renderFilterPanel()}
+                </div>
+              )}
+            </div>
 
             {/* Customer Sign In / Login Icon Button */}
             <button
@@ -605,27 +1119,63 @@ export default function Navbar() {
         {isMobileMenuOpen && (
           <div className="lg:hidden bg-white border-b border-brand-border px-4 py-4 space-y-2 shadow-md animate-fadeIn">
             
-            {/* Mobile Search Input */}
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center mb-3">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('search_dresses')}
-                className="w-full text-xs py-2 pl-8 pr-16 bg-brand-canvas border border-brand-border rounded-sm text-brand-black placeholder-brand-stone/70 focus:outline-none focus:border-brand-crimson"
-              />
-              <span className="absolute left-2.5 text-brand-stone">
-                <svg className="w-3.5 h-3.5 stroke-[1.8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
-              </span>
-              <button
-                type="submit"
-                className="absolute right-1 px-2.5 py-1 bg-brand-crimson text-white text-[10px] uppercase font-medium rounded-sm"
-              >
-                Go
-              </button>
-            </form>
+            {/* Mobile Search Input + Filter Toggle */}
+            <div className="space-y-2 mb-3">
+              <div className="flex items-center gap-2">
+                <form onSubmit={handleSearchSubmit} className="relative flex-1 flex items-center">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onFocus={() => {
+                      setIsSearchDropdownOpen(true);
+                      setIsMobileFilterOpen(false);
+                    }}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setIsSearchDropdownOpen(true);
+                    }}
+                    placeholder={t('search_dresses')}
+                    className="w-full text-xs py-2 pl-8 pr-14 bg-brand-canvas border border-brand-border rounded-lg text-brand-black placeholder-brand-stone/70 focus:outline-none focus:border-brand-crimson"
+                  />
+                  <span className="absolute left-2.5 text-brand-stone">
+                    <svg className="w-3.5 h-3.5 stroke-[1.8]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                    </svg>
+                  </span>
+                  <button
+                    type="submit"
+                    className="absolute right-1 px-2.5 py-1 bg-brand-crimson text-white text-[10px] uppercase font-medium rounded-md"
+                  >
+                    Go
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileFilterOpen((prev) => !prev);
+                    setIsSearchDropdownOpen(false);
+                  }}
+                  aria-label="Filter products"
+                  className={`relative p-2 rounded-lg border transition-colors shrink-0 ${
+                    isMobileFilterOpen || hasActiveFilter
+                      ? 'border-brand-crimson bg-brand-crimson/10 text-brand-crimson'
+                      : 'border-brand-border bg-brand-canvas text-brand-stone hover:text-brand-crimson'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  {hasActiveFilter && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-brand-crimson ring-2 ring-white" />
+                  )}
+                </button>
+              </div>
+
+              {/* Mobile Live Suggestions */}
+              {isSearchDropdownOpen && renderSearchDropdown()}
+
+              {/* Mobile Category & Price Filter Panel */}
+              {isMobileFilterOpen && renderFilterPanel()}
+            </div>
 
             {/* 1) Home */}
             <NavLink

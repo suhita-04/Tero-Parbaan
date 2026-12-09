@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import ProductGrid from '../components/product/ProductGrid';
 import { MOCK_PRODUCTS } from '../data/mockProducts';
 import { useLanguage, toBengaliNumerals } from '../context/LanguageContext';
@@ -7,6 +7,9 @@ import {
   normalizeApiProduct,
   translateCategoryLabel,
   translateSubcategoryLabel,
+  scoreAndMatchProduct,
+  matchesPriceRange,
+  buildShopSearchUrl,
 } from '../utils/products';
 
 const DEFAULT_CATEGORIES = ['Saree', 'Blouse', 'Kurti', 'Stole'];
@@ -14,7 +17,8 @@ const DEFAULT_SAREE_SUBS = ['Shuti', 'Handloom', 'Muslin', 'Silk'];
 
 export default function Shop() {
   const [searchParams] = useSearchParams();
-  const { t, language } = useLanguage();
+  const navigate = useNavigate();
+  const { t, language, formatPrice } = useLanguage();
 
   // API products & categories state — fallback to mock/defaults if DB is empty or unreachable
   const [apiProducts, setApiProducts] = useState(null); // null = not yet fetched
@@ -55,7 +59,9 @@ export default function Shop() {
   
   const rawCategory = searchParams.get('category') || 'all';
   const rawSub = searchParams.get('sub') || 'all';
-  const searchQuery = searchParams.get('search') || '';
+  const searchQuery = searchParams.get('q') || searchParams.get('search') || '';
+  const minPrice = searchParams.get('minPrice') || '';
+  const maxPrice = searchParams.get('maxPrice') || '';
 
   // Merge API categories with any distinct categories present on active products
   const allCategories = useMemo(() => {
@@ -122,42 +128,65 @@ export default function Shop() {
     return combined;
   }, [selectedCategory, subcategoriesByParent, SOURCE_PRODUCTS]);
 
-  // Filter products based on category, subcategory, and optional search query
-  const filteredProducts = SOURCE_PRODUCTS.filter((product) => {
-    // 1. Category Filter
-    if (selectedCategory !== 'all') {
-      const matchesCategory = product.category?.toLowerCase() === selectedCategory.toLowerCase();
-      if (!matchesCategory) return false;
+  // Filter and score products based on category, subcategory, bilingual query, and price range
+  const filteredProducts = useMemo(() => {
+    const trimmedQ = searchQuery.trim();
+    const matched = [];
 
-      // 2. Subcategory Filter
-      if (selectedSub !== 'all') {
-        if (product.subcategory?.toLowerCase() !== selectedSub) return false;
+    for (const product of SOURCE_PRODUCTS) {
+      // 1. Category & Subcategory Filter
+      if (selectedCategory !== 'all') {
+        const matchesCategory = product.category?.toLowerCase() === selectedCategory.toLowerCase();
+        if (!matchesCategory) continue;
+
+        if (selectedSub !== 'all') {
+          if (product.subcategory?.toLowerCase() !== selectedSub) continue;
+        }
+      }
+
+      // 2. Price Range Filter
+      if (!matchesPriceRange(product, minPrice, maxPrice)) continue;
+
+      // 3. Bilingual Keyword Filter
+      if (trimmedQ) {
+        const score = scoreAndMatchProduct(product, trimmedQ, t);
+        if (score <= 0) continue;
+        matched.push({ product, score });
+      } else {
+        matched.push({ product, score: 1 });
       }
     }
 
-    // 3. Search Query Filter
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const bnTitle = product.title?.bn?.toLowerCase() || '';
-      const enTitle = product.title?.en?.toLowerCase() || '';
-      const descBn = product.description?.bn?.toLowerCase() || '';
-      const descEn = product.description?.en?.toLowerCase() || '';
-      const fabric = (product.fabric?.en || '') + ' ' + (product.fabric?.bn || '');
-      const weave = (product.weave?.en || '') + ' ' + (product.weave?.bn || '');
-
-      const matchesSearch =
-        bnTitle.includes(q) ||
-        enTitle.includes(q) ||
-        descBn.includes(q) ||
-        descEn.includes(q) ||
-        fabric.toLowerCase().includes(q) ||
-        weave.toLowerCase().includes(q);
-
-      if (!matchesSearch) return false;
+    if (trimmedQ) {
+      matched.sort((a, b) => b.score - a.score);
     }
 
-    return true;
-  });
+    return matched.map((item) => item.product);
+  }, [SOURCE_PRODUCTS, selectedCategory, selectedSub, minPrice, maxPrice, searchQuery, t]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    selectedCategory !== 'all' ||
+    selectedSub !== 'all' ||
+    minPrice !== '' ||
+    maxPrice !== '';
+
+  const formatPriceBadge = () => {
+    const hasMin = minPrice !== '' && !Number.isNaN(Number(minPrice));
+    const hasMax = maxPrice !== '' && !Number.isNaN(Number(maxPrice));
+    if (hasMin && hasMax) {
+      return `${formatPrice(Number(minPrice))} – ${formatPrice(Number(maxPrice))}`;
+    }
+    if (hasMin) {
+      return language === 'bn' ? `${formatPrice(Number(minPrice))}+` : `${formatPrice(Number(minPrice))}+`;
+    }
+    if (hasMax) {
+      return language === 'bn'
+        ? `${formatPrice(Number(maxPrice))}-এর নিচে`
+        : `Under ${formatPrice(Number(maxPrice))}`;
+    }
+    return '';
+  };
 
   // Calculate dynamic header title
   const getHeaderTitle = () => {
@@ -252,8 +281,104 @@ export default function Shop() {
           </div>
         )}
 
-        {/* 3. Airy 3-Column Boutique Product Grid */}
-        <ProductGrid products={filteredProducts} />
+        {/* Active Search & Filter Badges */}
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-8">
+            {searchQuery.trim() && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    buildShopSearchUrl({
+                      category: selectedCategory,
+                      sub: selectedSub,
+                      minPrice,
+                      maxPrice,
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#C5A059]/40 text-xs text-brand-black hover:border-brand-crimson transition-colors shadow-2xs"
+              >
+                <span>
+                  {language === 'bn' ? `সার্চ: "${searchQuery}"` : `Search: "${searchQuery}"`}
+                </span>
+                <span className="text-brand-crimson font-bold">&times;</span>
+              </button>
+            )}
+
+            {selectedCategory !== 'all' && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    buildShopSearchUrl({
+                      q: searchQuery,
+                      minPrice,
+                      maxPrice,
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#C5A059]/40 text-xs text-brand-black hover:border-brand-crimson transition-colors shadow-2xs"
+              >
+                <span>
+                  {language === 'bn' ? 'ক্যাটাগরি:' : 'Category:'}{' '}
+                  {translateCategoryLabel(t, selectedCategory)}
+                </span>
+                <span className="text-brand-crimson font-bold">&times;</span>
+              </button>
+            )}
+
+            {(minPrice !== '' || maxPrice !== '') && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    buildShopSearchUrl({
+                      q: searchQuery,
+                      category: selectedCategory,
+                      sub: selectedSub,
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#C5A059]/40 text-xs text-brand-black hover:border-brand-crimson transition-colors shadow-2xs"
+              >
+                <span>
+                  {language === 'bn' ? 'মূল্য:' : 'Price:'} {formatPriceBadge()}
+                </span>
+                <span className="text-brand-crimson font-bold">&times;</span>
+              </button>
+            )}
+
+            <Link
+              to="/shop"
+              className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium text-brand-crimson hover:bg-brand-crimson/10 transition-colors"
+            >
+              {language === 'bn' ? 'সব মুছুন' : 'Clear All'}
+            </Link>
+          </div>
+        )}
+
+        {/* 3. Airy Boutique Product Grid or Clean Empty State */}
+        {filteredProducts.length > 0 ? (
+          <ProductGrid products={filteredProducts} />
+        ) : (
+          <div className="max-w-lg mx-auto my-12 bg-white border border-[#C5A059]/35 rounded-2xl p-8 text-center shadow-xs">
+            <p className="font-serif text-2xl text-brand-black mb-2">
+              {language === 'bn' ? 'কোনো পোশাক পাওয়া যায়নি' : 'No matching products found'}
+            </p>
+            <p className="text-xs sm:text-sm text-brand-stone font-sans mb-6">
+              {language === 'bn'
+                ? 'অনুগ্রহ করে অন্য শব্দ বা মূল্য সীমা দিয়ে চেষ্টা করুন অথবা সব কালেকশন দেখুন।'
+                : 'Try adjusting your search keyword or price filter, or explore our complete collection.'}
+            </p>
+            <Link
+              to="/shop"
+              className="inline-flex items-center justify-center px-6 py-2.5 rounded-lg bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs uppercase tracking-wider font-medium transition-colors"
+            >
+              {language === 'bn' ? 'সব কালেকশন দেখুন' : 'View All Collections'}
+            </Link>
+          </div>
+        )}
 
       </div>
     </div>

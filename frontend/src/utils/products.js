@@ -141,3 +141,92 @@ export function translateSubcategoryLabel(t, subcategory) {
   const translated = t(key);
   return translated === key ? subcategory : translated;
 }
+
+export const POPULAR_SEARCHES = [
+  { key: 'Saree', en: 'Saree', bn: 'শাড়ি', type: 'category', slug: 'sarees' },
+  { key: 'Muslin', en: 'Muslin', bn: 'মসলিন', type: 'query', query: 'Muslin' },
+  { key: 'Jamdani', en: 'Jamdani', bn: 'জামদানি', type: 'query', query: 'Jamdani' },
+  { key: 'Blouse', en: 'Blouse', bn: 'ব্লাউজ', type: 'category', slug: 'blouses' },
+  { key: 'Kurti', en: 'Kurti', bn: 'কুর্তি', type: 'category', slug: 'kurtis' },
+  { key: 'Three Pieces', en: 'Three Pieces', bn: 'থ্রি পিস', type: 'query', query: 'Three Pieces' },
+  { key: 'Shwal', en: 'Shwal', bn: 'শাল', type: 'query', query: 'Shwal' },
+];
+
+export const PRICE_PRESETS = [
+  { id: 'under-3000', min: '', max: '3000', en: 'Under ৳3,000', bn: '৳৩,০০০-এর নিচে' },
+  { id: '3000-8000', min: '3000', max: '8000', en: '৳3,000 – ৳8,000', bn: '৳৩,০০০ – ৳৮,০০০' },
+  { id: '8000-15000', min: '8000', max: '15000', en: '৳8,000 – ৳15,000', bn: '৳৮,০০০ – ৳১৫,০০০' },
+  { id: '15000-plus', min: '15000', max: '', en: '৳15,000+', bn: '৳১৫,০০০+' },
+];
+
+/**
+ * Build a /shop URL preserving only active search/filter query params.
+ */
+export function buildShopSearchUrl({ q = '', category = 'all', sub = 'all', minPrice = '', maxPrice = '' } = {}) {
+  const params = new URLSearchParams();
+  const cleanQ = String(q || '').trim();
+  const cleanCat = String(category || '').trim();
+  const cleanSub = String(sub || '').trim();
+  const cleanMin = String(minPrice ?? '').trim();
+  const cleanMax = String(maxPrice ?? '').trim();
+
+  if (cleanQ) params.set('q', cleanQ);
+  if (cleanCat && cleanCat.toLowerCase() !== 'all') params.set('category', cleanCat);
+  if (cleanSub && cleanSub.toLowerCase() !== 'all') params.set('sub', cleanSub);
+  if (cleanMin !== '' && !Number.isNaN(Number(cleanMin))) params.set('minPrice', cleanMin);
+  if (cleanMax !== '' && !Number.isNaN(Number(cleanMax))) params.set('maxPrice', cleanMax);
+
+  const qs = params.toString();
+  return qs ? `/shop?${qs}` : '/shop';
+}
+
+function fieldMatchScore(text, query, prefixWeight, partialWeight) {
+  const clean = String(text || '').trim().toLowerCase();
+  if (!clean) return 0;
+  if (clean.startsWith(query)) return prefixWeight;
+  const words = clean.split(/[\s\-_,/()]+/);
+  if (words.some((w) => w.startsWith(query))) return prefixWeight - 1;
+  if (clean.includes(query)) return partialWeight;
+  return 0;
+}
+
+/**
+ * Score a product against a bilingual (Bangla/English) search query.
+ * Returns 0 when not matched, or >0 with prefix matches weighted highest.
+ */
+export function scoreAndMatchProduct(product, rawQuery, t) {
+  const query = String(rawQuery || '').trim().toLowerCase();
+  if (!query) return 1;
+
+  const catTranslated = t ? translateCategoryLabel(t, product.category) : '';
+  const subTranslated = t ? translateSubcategoryLabel(t, product.subcategory) : '';
+
+  const scores = [
+    fieldMatchScore(product.title?.en, query, 100, 40),
+    fieldMatchScore(product.title?.bn, query, 100, 40),
+    fieldMatchScore(product.category, query, 70, 30),
+    fieldMatchScore(catTranslated, query, 70, 30),
+    fieldMatchScore(product.subcategory, query, 65, 25),
+    fieldMatchScore(subTranslated, query, 65, 25),
+    fieldMatchScore(product.fabric?.en, query, 35, 15),
+    fieldMatchScore(product.fabric?.bn, query, 35, 15),
+    fieldMatchScore(product.weave?.en, query, 35, 15),
+    fieldMatchScore(product.weave?.bn, query, 35, 15),
+    fieldMatchScore(product.description?.en, query, 20, 10),
+    fieldMatchScore(product.description?.bn, query, 20, 10),
+  ];
+
+  return Math.max(...scores);
+}
+
+/**
+ * Check if a product's effective selling price falls within [minPrice, maxPrice].
+ */
+export function matchesPriceRange(product, minPrice, maxPrice) {
+  const effective = getEffectivePrice(product);
+  const hasMin = minPrice !== '' && minPrice !== null && minPrice !== undefined && !Number.isNaN(Number(minPrice));
+  const hasMax = maxPrice !== '' && maxPrice !== null && maxPrice !== undefined && !Number.isNaN(Number(maxPrice));
+  if (hasMin && effective < Number(minPrice)) return false;
+  if (hasMax && effective > Number(maxPrice)) return false;
+  return true;
+}
