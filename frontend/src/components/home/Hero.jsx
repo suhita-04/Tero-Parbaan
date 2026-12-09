@@ -111,10 +111,12 @@ export default function Hero() {
           <div className="absolute inset-1.5 sm:inset-2.5 border border-brand-gold/30 pointer-events-none" />
 
           {/* Brand Emblem Accent & Eyebrow */}
-          <div className="inline-flex items-center justify-center gap-2 mb-2 sm:mb-2.5">
-            <div className="w-5 h-5 rounded-full bg-brand-black border border-brand-crimson flex items-center justify-center p-0.5 shadow-sm">
-              <span className="font-bengali text-[6.5px] text-brand-gold font-bold leading-none">তেরো</span>
-            </div>
+          <div className="inline-flex items-center justify-center gap-2.5 mb-2.5 sm:mb-3">
+            <img
+              src="/Tero-Parbaan_logo.png"
+              alt="Tero Parbaan"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-full object-cover shrink-0 shadow-sm"
+            />
             <span className="text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.24em] font-sans text-brand-crimson font-medium">
               {t('hero_eyebrow')}
             </span>

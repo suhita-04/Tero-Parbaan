@@ -173,13 +173,12 @@ export default function CustomerAuthModal({ isOpen, onClose }) {
         {/* Header with Close Button */}
         <div className="px-6 pt-6 pb-4 flex items-start justify-between border-b border-brand-border/60">
           <div className="flex items-center space-x-3">
-            {/* Circular Crimson & Jet Black Brand Badge */}
-            <div className="w-10 h-10 rounded-full bg-brand-black border-2 border-brand-crimson p-0.5 flex items-center justify-center shadow-sm flex-shrink-0">
-              <div className="w-full h-full rounded-full border border-brand-gold/60 flex flex-col items-center justify-center bg-gradient-to-br from-brand-crimson via-brand-black to-brand-black text-white text-center leading-none">
-                <span className="font-bengali text-[8.5px] font-bold text-brand-gold-light">তেরো</span>
-                <span className="font-bengali text-[7px] text-white -mt-0.5">পার্বণ</span>
-              </div>
-            </div>
+            {/* Brand Logo */}
+            <img
+              src="/Tero-Parbaan_logo.png"
+              alt="Tero Parbaan"
+              className="h-10 w-10 rounded-full object-cover shrink-0 shadow-sm"
+            />
 
             <div>
               <h3 className="font-serif text-xl text-brand-black tracking-wide font-medium">

@@ -184,7 +184,7 @@ export default function Navbar() {
               <img
                 src="/Tero-Parbaan_logo.png"
                 alt="Tero Parbaan"
-                className="h-9 w-9 rounded-full object-cover shrink-0 group-hover:scale-105 transition-transform"
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-full object-cover shrink-0 group-hover:scale-105 transition-transform"
               />
 
               {/* Brand Typography */}
