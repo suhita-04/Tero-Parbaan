@@ -84,7 +84,12 @@ async function getMergedCategoriesPayload(sql) {
     }
   }
 
-  return { categories, subcategories, subcategoriesByParent };
+  const subcategoriesByCategory = {};
+  for (const [parentName, list] of Object.entries(subcategoriesByParent)) {
+    subcategoriesByCategory[parentName.toLowerCase()] = list;
+  }
+
+  return { categories, subcategories, subcategoriesByParent, subcategoriesByCategory };
 }
 
 export default async function handler(req, res) {

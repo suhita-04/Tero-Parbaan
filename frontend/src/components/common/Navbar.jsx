@@ -1,12 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useLanguage, toBengaliNumerals } from '../../context/LanguageContext';
 import CustomerAuthModal from '../auth/CustomerAuthModal';
-import { translateSubcategoryLabel } from '../../utils/products';
+import { translateCategoryLabel, translateSubcategoryLabel } from '../../utils/products';
 
-const BUILTIN_CATEGORIES = new Set(['saree', 'blouse', 'kurti', 'stole']);
+const DEFAULT_CATEGORIES = ['Saree', 'Blouse', 'Kurti', 'Stole'];
 const DEFAULT_SAREE_SUBS = ['Shuti', 'Handloom', 'Muslin', 'Silk'];
+const CATEGORY_SLUG_MAP = {
+  saree: 'sarees',
+  blouse: 'blouses',
+  kurti: 'kurtis',
+  stole: 'stoles',
+};
 
 export default function Navbar() {
   const { totalCount, totalPrice, openCart } = useCart();
@@ -17,12 +23,16 @@ export default function Navbar() {
   // Navigation & dropdown states
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [hoveredCategory, setHoveredCategory] = useState(null);
   const [isMobileCategoryOpen, setIsMobileCategoryOpen] = useState(false);
+  const [expandedMobileCategory, setExpandedMobileCategory] = useState(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [customerUser, setCustomerUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [extraCategories, setExtraCategories] = useState([]);
-  const [sareeSubcategories, setSareeSubcategories] = useState(DEFAULT_SAREE_SUBS);
+  const [apiCategories, setApiCategories] = useState(DEFAULT_CATEGORIES);
+  const [subcategoriesByCategory, setSubcategoriesByCategory] = useState({
+    saree: DEFAULT_SAREE_SUBS,
+  });
 
   const dropdownRef = useRef(null);
 
@@ -31,27 +41,69 @@ export default function Navbar() {
       .then((r) => r.json())
       .then((data) => {
         if (!data.ok) return;
-        if (Array.isArray(data.categories)) {
-          setExtraCategories(
-            data.categories.filter((c) => !BUILTIN_CATEGORIES.has(String(c).toLowerCase()))
-          );
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setApiCategories(data.categories);
         }
-        const apiSareeSubs = data.subcategoriesByParent?.Saree || [];
-        if (apiSareeSubs.length > 0) {
-          const seen = new Set();
-          const merged = [];
-          for (const s of [...DEFAULT_SAREE_SUBS, ...apiSareeSubs]) {
-            const k = String(s).toLowerCase();
-            if (!seen.has(k)) {
-              seen.add(k);
-              merged.push(s);
+        const rawMap = data.subcategoriesByCategory || data.subcategoriesByParent;
+        if (rawMap && typeof rawMap === 'object') {
+          const normalizedMap = {};
+          for (const [key, list] of Object.entries(rawMap)) {
+            if (Array.isArray(list) && list.length > 0) {
+              normalizedMap[String(key).trim().toLowerCase()] = list;
             }
           }
-          setSareeSubcategories(merged);
+          if (!normalizedMap.saree) {
+            normalizedMap.saree = DEFAULT_SAREE_SUBS;
+          }
+          setSubcategoriesByCategory(normalizedMap);
         }
       })
       .catch(() => {});
   }, []);
+
+  const menuCategories = useMemo(() => {
+    const seen = new Set();
+    const mergedNames = [];
+    for (const name of [...DEFAULT_CATEGORIES, ...apiCategories]) {
+      const clean = String(name || '').trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        mergedNames.push(clean);
+      }
+    }
+
+    return mergedNames.map((name) => {
+      const lower = name.toLowerCase();
+      const label = translateCategoryLabel(t, name);
+      const slug = CATEGORY_SLUG_MAP[lower] || lower;
+      const rawSubs = subcategoriesByCategory[lower] || (lower === 'saree' ? DEFAULT_SAREE_SUBS : []);
+      const allLabel =
+        lower === 'saree'
+          ? t('sub_all')
+          : language === 'bn'
+            ? `সকল ${label}`
+            : `All ${label}`;
+
+      return {
+        name,
+        lower,
+        label,
+        slug,
+        allLabel,
+        subcategories: rawSubs,
+      };
+    });
+  }, [apiCategories, subcategoriesByCategory, t, language]);
+
+  const hoveredCatObj = useMemo(
+    () =>
+      menuCategories.find(
+        (cat) => cat.name === hoveredCategory && cat.subcategories.length > 0
+      ) || null,
+    [menuCategories, hoveredCategory]
+  );
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -85,11 +137,14 @@ export default function Navbar() {
   useEffect(() => {
     setIsMobileMenuOpen(false);
     setIsCategoryDropdownOpen(false);
+    setHoveredCategory(null);
+    setExpandedMobileCategory(null);
   }, [location.pathname, location.search]);
 
   const closeMobileMenu = () => {
     setIsMobileMenuOpen(false);
     setIsMobileCategoryOpen(false);
+    setExpandedMobileCategory(null);
   };
 
   const handleSearchSubmit = (e) => {
@@ -207,16 +262,22 @@ export default function Navbar() {
               {t('nav_home')}
             </NavLink>
 
-            {/* 2) Category (Hover & Click Dropdown) */}
+            {/* 2) Category (Hover & Click Dropdown with Side Flyout) */}
             <div
               ref={dropdownRef}
               className="relative"
               onMouseEnter={() => setIsCategoryDropdownOpen(true)}
-              onMouseLeave={() => setIsCategoryDropdownOpen(false)}
+              onMouseLeave={() => {
+                setIsCategoryDropdownOpen(false);
+                setHoveredCategory(null);
+              }}
             >
               <button
                 type="button"
-                onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                onClick={() => {
+                  setIsCategoryDropdownOpen(!isCategoryDropdownOpen);
+                  if (isCategoryDropdownOpen) setHoveredCategory(null);
+                }}
                 className={`whitespace-nowrap flex items-center gap-1 text-xs uppercase tracking-boutique transition-all duration-200 py-1.5 border-b focus:outline-none ${
                   isCategoryActive || isCategoryDropdownOpen
                     ? 'text-brand-crimson border-brand-crimson font-semibold'
@@ -238,92 +299,99 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {/* Prominent Category Dropdown Floating Menu */}
+              {/* Single-Column Category List + Side Flyout Submenu */}
               {isCategoryDropdownOpen && (
-                <div className="absolute top-full left-0 mt-2 w-72 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg p-3.5 z-50 animate-fadeIn">
-                  
-                  {/* Saree Section with Nested Subcategories */}
-                  <div className="pb-2.5 mb-2 border-b border-brand-border/60">
-                    <Link
-                      to="/shop?category=sarees"
-                      onClick={() => setIsCategoryDropdownOpen(false)}
-                      className="flex items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wider text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors group"
-                    >
-                      <span className="group-hover:text-brand-crimson">{t('cat_sarees')}</span>
-                      <span className="text-[10px] text-brand-stone group-hover:text-brand-crimson font-sans font-normal">&rarr; {t('sub_all')}</span>
-                    </Link>
-
-                    {/* Saree Subcategories (Shuti, Handloom, Muslin, Silk + Dynamic) */}
-                    <div className="pl-3 pr-1 pt-1 space-y-0.5 border-l-2 border-[#C5A059]/40 ml-2 mt-1">
-                      {sareeSubcategories.map((sub) => (
-                        <Link
-                          key={sub}
-                          to={`/shop?category=sarees&sub=${encodeURIComponent(sub.toLowerCase())}`}
-                          onClick={() => setIsCategoryDropdownOpen(false)}
-                          className="block px-3 py-1.5 text-xs text-brand-stone hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors"
-                        >
-                          • {translateSubcategoryLabel(t, sub)}
-                        </Link>
-                      ))}
+                <div className="absolute top-full left-0 pt-2 z-50">
+                  <div className="relative w-64 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg py-2 animate-fadeIn">
+                    <div className="px-1.5 space-y-0.5">
+                      {menuCategories.map((cat) => {
+                        const hasSubs = cat.subcategories.length > 0;
+                        const isHovered = hoveredCategory === cat.name;
+                        return (
+                          <div
+                            key={cat.name}
+                            onMouseEnter={() => setHoveredCategory(cat.name)}
+                          >
+                            <Link
+                              to={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                              onClick={() => {
+                                setIsCategoryDropdownOpen(false);
+                                setHoveredCategory(null);
+                              }}
+                              className={`flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider rounded-md transition-colors font-medium ${
+                                isHovered
+                                  ? 'bg-brand-crimson/10 text-brand-crimson'
+                                  : 'text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson'
+                              }`}
+                            >
+                              <span>{cat.label}</span>
+                              {hasSubs && (
+                                <span
+                                  className={`text-sm leading-none transition-colors ${
+                                    isHovered ? 'text-brand-crimson' : 'text-brand-stone'
+                                  }`}
+                                >
+                                  &rsaquo;
+                                </span>
+                              )}
+                            </Link>
+                          </div>
+                        );
+                      })}
                     </div>
-                  </div>
 
-                  {/* Blouse */}
-                  <div className="py-0.5">
-                    <Link
-                      to="/shop?category=blouses"
-                      onClick={() => setIsCategoryDropdownOpen(false)}
-                      className="block px-3 py-2 text-xs uppercase tracking-wider text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors font-medium"
-                    >
-                      {t('cat_blouses')}
-                    </Link>
-                  </div>
-
-                  {/* Kurti */}
-                  <div className="py-0.5">
-                    <Link
-                      to="/shop?category=kurtis"
-                      onClick={() => setIsCategoryDropdownOpen(false)}
-                      className="block px-3 py-2 text-xs uppercase tracking-wider text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors font-medium"
-                    >
-                      {t('cat_kurtis')}
-                    </Link>
-                  </div>
-
-                  {/* Stoles */}
-                  <div className="py-0.5">
-                    <Link
-                      to="/shop?category=stoles"
-                      onClick={() => setIsCategoryDropdownOpen(false)}
-                      className="block px-3 py-2 text-xs uppercase tracking-wider text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors font-medium"
-                    >
-                      {t('cat_stoles')}
-                    </Link>
-                  </div>
-
-                  {/* Dynamic Custom Categories */}
-                  {extraCategories.map((cat) => (
-                    <div key={cat} className="py-0.5">
+                    {/* All Collections Link */}
+                    <div className="pt-2 mt-2 px-1.5 border-t border-brand-border/60">
                       <Link
-                        to={`/shop?category=${encodeURIComponent(cat.toLowerCase())}`}
-                        onClick={() => setIsCategoryDropdownOpen(false)}
-                        className="block px-3 py-2 text-xs uppercase tracking-wider text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors font-medium"
+                        to="/shop"
+                        onClick={() => {
+                          setIsCategoryDropdownOpen(false);
+                          setHoveredCategory(null);
+                        }}
+                        className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider text-brand-crimson hover:bg-brand-crimson/10 rounded-md font-semibold transition-colors"
                       >
-                        {cat}
+                        <span>{t('home_explore_all')}</span>
+                        <span>&rarr;</span>
                       </Link>
                     </div>
-                  ))}
 
-                  {/* All Collections Link */}
-                  <div className="pt-2 mt-1 border-t border-brand-border/60">
-                    <Link
-                      to="/shop"
-                      onClick={() => setIsCategoryDropdownOpen(false)}
-                      className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider text-brand-crimson hover:bg-brand-crimson/10 rounded-md font-semibold transition-colors"
-                    >
-                      <span>{t('home_explore_all')}</span>
-                      <span>&rarr;</span>
-                    </Link>
+                    {/* Side Flyout Panel for Hovered Category's Subcategories */}
+                    {hoveredCatObj && (
+                      <div
+                        className="absolute left-full top-0 pl-1.5 z-50"
+                        onMouseEnter={() => setHoveredCategory(hoveredCatObj.name)}
+                      >
+                        <div className="w-56 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg py-2 px-1.5 animate-fadeIn">
+                          <Link
+                            to={`/shop?category=${encodeURIComponent(hoveredCatObj.slug)}`}
+                            onClick={() => {
+                              setIsCategoryDropdownOpen(false);
+                              setHoveredCategory(null);
+                            }}
+                            className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider font-semibold text-brand-crimson hover:bg-brand-crimson/10 rounded-md transition-colors border-b border-brand-border/60 mb-1"
+                          >
+                            <span>{hoveredCatObj.allLabel}</span>
+                            <span>&rarr;</span>
+                          </Link>
+
+                          <div className="space-y-0.5">
+                            {hoveredCatObj.subcategories.map((sub) => (
+                              <Link
+                                key={sub}
+                                to={`/shop?category=${encodeURIComponent(hoveredCatObj.slug)}&sub=${encodeURIComponent(sub.toLowerCase())}`}
+                                onClick={() => {
+                                  setIsCategoryDropdownOpen(false);
+                                  setHoveredCategory(null);
+                                }}
+                                className="block px-3 py-2 text-xs text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors"
+                              >
+                                {translateSubcategoryLabel(t, sub)}
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -554,67 +622,79 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {/* Collapsible Category Items */}
+              {/* Collapsible Category Items (Tap Accordion, Zero Bullets) */}
               {isMobileCategoryOpen && (
-                <div className="pl-4 pr-2 py-2 bg-brand-canvas/60 space-y-1.5 text-xs font-sans">
-                  <div className="font-medium text-brand-crimson uppercase text-[11px] pt-1">
-                    {t('cat_sarees')}
-                  </div>
-                  <div className="pl-2 space-y-1 text-brand-stone">
-                    <Link
-                      to="/shop?category=sarees"
-                      onClick={closeMobileMenu}
-                      className="block py-0.5 hover:text-brand-crimson"
-                    >
-                      • {t('sub_all')}
-                    </Link>
-                    {sareeSubcategories.map((sub) => (
-                      <Link
-                        key={sub}
-                        to={`/shop?category=sarees&sub=${encodeURIComponent(sub.toLowerCase())}`}
-                        onClick={closeMobileMenu}
-                        className="block py-0.5 hover:text-brand-crimson"
-                      >
-                        • {translateSubcategoryLabel(t, sub)}
-                      </Link>
-                    ))}
-                  </div>
+                <div className="pl-3 pr-2 py-2 bg-brand-canvas/60 space-y-1 text-xs font-sans">
+                  {menuCategories.map((cat) => {
+                    const hasSubs = cat.subcategories.length > 0;
+                    const isExpanded = expandedMobileCategory === cat.name;
 
-                  <Link
-                    to="/shop?category=blouses"
-                    onClick={closeMobileMenu}
-                    className="block py-1 font-medium text-brand-black hover:text-brand-crimson border-t border-brand-border/40 mt-1"
-                  >
-                    {t('cat_blouses')}
-                  </Link>
-                  <Link
-                    to="/shop?category=kurtis"
-                    onClick={closeMobileMenu}
-                    className="block py-1 font-medium text-brand-black hover:text-brand-crimson"
-                  >
-                    {t('cat_kurtis')}
-                  </Link>
-                  <Link
-                    to="/shop?category=stoles"
-                    onClick={closeMobileMenu}
-                    className="block py-1 font-medium text-brand-black hover:text-brand-crimson"
-                  >
-                    {t('cat_stoles')}
-                  </Link>
-                  {extraCategories.map((cat) => (
-                    <Link
-                      key={cat}
-                      to={`/shop?category=${encodeURIComponent(cat.toLowerCase())}`}
-                      onClick={closeMobileMenu}
-                      className="block py-1 font-medium text-brand-black hover:text-brand-crimson"
-                    >
-                      {cat}
-                    </Link>
-                  ))}
+                    if (!hasSubs) {
+                      return (
+                        <Link
+                          key={cat.name}
+                          to={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                          onClick={closeMobileMenu}
+                          className="block py-1.5 px-2 font-medium text-brand-black hover:text-brand-crimson uppercase tracking-wider"
+                        >
+                          {cat.label}
+                        </Link>
+                      );
+                    }
+
+                    return (
+                      <div key={cat.name} className="border-b border-brand-border/40 pb-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedMobileCategory(isExpanded ? null : cat.name)
+                          }
+                          className="w-full flex items-center justify-between py-1.5 px-2 font-medium text-brand-black hover:text-brand-crimson uppercase tracking-wider transition-colors"
+                        >
+                          <span className={isExpanded ? 'text-brand-crimson font-semibold' : ''}>
+                            {cat.label}
+                          </span>
+                          <svg
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              isExpanded ? 'rotate-180 text-brand-crimson' : 'text-brand-stone'
+                            }`}
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="pl-3 pr-1 py-1 space-y-1 border-l-2 border-brand-gold/40 ml-2">
+                            <Link
+                              to={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                              onClick={closeMobileMenu}
+                              className="block py-1 text-brand-crimson font-medium"
+                            >
+                              {cat.allLabel} &rarr;
+                            </Link>
+                            {cat.subcategories.map((sub) => (
+                              <Link
+                                key={sub}
+                                to={`/shop?category=${encodeURIComponent(cat.slug)}&sub=${encodeURIComponent(sub.toLowerCase())}`}
+                                onClick={closeMobileMenu}
+                                className="block py-1 text-brand-stone hover:text-brand-crimson transition-colors"
+                              >
+                                {translateSubcategoryLabel(t, sub)}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
                   <Link
                     to="/shop"
                     onClick={closeMobileMenu}
-                    className="block py-1 text-[11px] text-brand-stone hover:text-brand-crimson italic"
+                    className="block py-1.5 px-2 text-[11px] text-brand-crimson font-semibold uppercase tracking-wider"
                   >
                     {t('home_explore_all')} &rarr;
                   </Link>
