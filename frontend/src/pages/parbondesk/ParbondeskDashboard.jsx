@@ -4,6 +4,7 @@ import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useStoreSettings } from '../../context/StoreSettingsContext';
 import ProductMedia from '../../components/product/ProductMedia';
 import { extractProductMediaItems } from '../../utils/products';
+import { AdminLanguageToggle, useAdminTranslation } from './adminTranslations';
 
 const DEFAULT_CATEGORIES = ['Saree', 'Blouse', 'Kurti', 'Stole'];
 const DEFAULT_SAREE_SUBS = ['Shuti', 'Handloom', 'Muslin', 'Silk'];
@@ -42,6 +43,7 @@ function buildWhatsAppUrl(order) {
 
 // ─── Status Badge ────────────────────────────────────────────────────────────
 function StatusBadge({ status }) {
+  const { at } = useAdminTranslation();
   const map = {
     Pending:   'bg-amber-50 text-amber-700 border-amber-200',
     Confirmed: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -52,17 +54,18 @@ function StatusBadge({ status }) {
   };
   return (
     <span className={`inline-block px-2 py-0.5 text-[10px] font-sans font-semibold uppercase tracking-wider border rounded-full ${map[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
-      {status}
+      {at(`status_${status}`) !== `status_${status}` ? at(`status_${status}`) : status}
     </span>
   );
 }
 
 // ─── 4-Stage Order Progress Bar ──────────────────────────────────────────────
 function OrderProgressBar({ status }) {
+  const { at } = useAdminTranslation();
   if (status === 'Rejected') {
     return (
       <div className="mb-4 px-3 py-2 bg-brand-red-light/70 border border-brand-red/25 text-brand-red-hover text-[11px] font-sans">
-        Order marked as <strong>Rejected</strong>.
+        <strong>{at('status_Rejected')}</strong>
       </div>
     );
   }
@@ -89,7 +92,7 @@ function OrderProgressBar({ status }) {
                     ? 'text-brand-black font-medium'
                     : 'text-brand-stone'
               }`}>
-                {stage}
+                {at(`status_${stage}`) !== `status_${stage}` ? at(`status_${stage}`) : stage}
               </div>
             </div>
           );
@@ -244,10 +247,12 @@ function ProductForm({
   initial,
   categories = DEFAULT_CATEGORIES,
   subcategoriesByParent = { Saree: DEFAULT_SAREE_SUBS },
+  categoryTree = [],
   onAddCategory,
   onSave,
   onCancel,
 }) {
+  const { at, language } = useAdminTranslation();
   const fileInputRef = useRef(null);
 
   const empty = {
@@ -446,21 +451,21 @@ function ProductForm({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="label">Title (EN) *</label>
+          <label className="label">{at('pf_title_en')}</label>
           <input required value={form.title_en} onChange={e => set('title_en', e.target.value)}
-            placeholder="e.g. Roktojoba Jamdani" className="inp" />
+            placeholder={at('pf_title_en_ph')} className="inp" />
         </div>
         <div>
-          <label className="label">Title (বাংলা)</label>
+          <label className="label">{at('pf_title_bn')}</label>
           <input value={form.title_bn} onChange={e => set('title_bn', e.target.value)}
-            placeholder="e.g. রক্তজবা জামদানি" className="inp" />
+            placeholder={at('pf_title_bn_ph')} className="inp font-bengali" />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         {/* Category Dropdown + Inline Add */}
         <div>
-          <label className="label">Category *</label>
+          <label className="label">{at('pf_category')}</label>
           <select
             required
             value={addingCategory ? '__add_new__' : form.category}
@@ -476,10 +481,12 @@ function ProductForm({
             }}
             className="inp"
           >
-            {categoryOptions.map(c => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-            <option value="__add_new__">+ Add New Category</option>
+            {categoryOptions.map(c => {
+              const treeMatch = categoryTree.find(item => item.name_en.toLowerCase() === c.toLowerCase());
+              const label = language === 'bn' && treeMatch?.name_bn ? treeMatch.name_bn : c;
+              return <option key={c} value={c}>{label}</option>;
+            })}
+            <option value="__add_new__">{at('pf_add_new_cat')}</option>
           </select>
 
           {addingCategory && (
@@ -524,7 +531,7 @@ function ProductForm({
 
         {/* Subcategory Dropdown + Inline Add */}
         <div>
-          <label className="label">Subcategory</label>
+          <label className="label">{at('pf_subcategory')}</label>
           <select
             value={addingSubcategory ? '__add_new__' : form.subcategory}
             onChange={(e) => {
@@ -539,11 +546,14 @@ function ProductForm({
             }}
             className="inp"
           >
-            <option value="">— Any —</option>
-            {subcategoryOptions.map(s => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-            <option value="__add_new__">+ Add New Subcategory</option>
+            <option value="">{at('pf_no_sub')}</option>
+            {subcategoryOptions.map(s => {
+              const parentMatch = categoryTree.find(item => item.name_en.toLowerCase() === (form.category || '').toLowerCase());
+              const subMatch = parentMatch?.subcategories?.find(sub => sub.name_en.toLowerCase() === s.toLowerCase());
+              const label = language === 'bn' && subMatch?.name_bn ? subMatch.name_bn : s;
+              return <option key={s} value={s}>{label}</option>;
+            })}
+            <option value="__add_new__">{at('pf_add_new_sub')}</option>
           </select>
 
           {addingSubcategory && (
@@ -559,7 +569,7 @@ function ProductForm({
                     handleCreateSubcategory();
                   }
                 }}
-                placeholder="Enter new subcategory name..."
+                placeholder={at('pf_new_sub_ph')}
                 className="inp bg-white"
               />
               <div className="flex gap-1.5">
@@ -569,7 +579,7 @@ function ProductForm({
                   onClick={handleCreateSubcategory}
                   className="flex-1 py-1 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-[10px] uppercase tracking-wider font-medium transition-colors"
                 >
-                  {savingSubcategory ? 'Adding...' : 'Add'}
+                  {savingSubcategory ? at('adding') : at('add')}
                 </button>
                 <button
                   type="button"
@@ -579,7 +589,7 @@ function ProductForm({
                   }}
                   className="px-2.5 py-1 border border-brand-border bg-white text-brand-stone hover:text-brand-black text-[10px] uppercase tracking-wider transition-colors"
                 >
-                  Cancel
+                  {at('cancel')}
                 </button>
               </div>
             </div>
@@ -587,27 +597,27 @@ function ProductForm({
         </div>
 
         <div>
-          <label className="label">Price ৳ *</label>
+          <label className="label">{at('pf_price')}</label>
           <input required type="number" min="0" value={form.price} onChange={e => set('price', e.target.value)}
             placeholder="e.g. 24500" className="inp" />
         </div>
         <div>
-          <label className="label">Offer / Discount Price ৳</label>
+          <label className="label">{at('pf_discount_price')}</label>
           <input type="number" min="0" value={form.discount_price} onChange={e => set('discount_price', e.target.value)}
-            placeholder="Optional offer price" className="inp" />
+            placeholder={at('pf_discount_ph')} className="inp" />
         </div>
       </div>
 
       <div>
-        <label className="label">Fabric / Quality</label>
+        <label className="label">{at('pf_fabric')}</label>
         <input value={form.fabric} onChange={e => set('fabric', e.target.value)}
-          placeholder="e.g. 100% Muslin Cotton" className="inp" />
+          placeholder={at('pf_fabric_ph')} className="inp" />
       </div>
 
       {/* Unlimited Multi-Photo / Video Upload via Cloudinary */}
       <div>
         <label className="label">
-          Product Photos &amp; Videos ({mediaItems.length} uploaded)
+          {at('pf_media_label')} ({mediaItems.length})
         </label>
         <input
           ref={fileInputRef}
@@ -745,23 +755,23 @@ function ProductForm({
       </div>
 
       <div>
-        <label className="label">Description</label>
+        <label className="label">{at('pf_description')}</label>
         <textarea rows={3} value={form.description} onChange={e => set('description', e.target.value)}
-          placeholder="Detailed product description..." className="inp resize-none" />
+          placeholder={at('pf_description_ph')} className="inp resize-none" />
       </div>
 
       <div className="flex flex-wrap items-center gap-6">
         <div className="flex items-center gap-2">
           <input type="checkbox" id="in_stock" checked={form.in_stock} onChange={e => set('in_stock', e.target.checked)}
             className="w-4 h-4 text-brand-crimson border-brand-border rounded focus:ring-brand-crimson" />
-          <label htmlFor="in_stock" className="text-xs text-brand-black font-medium cursor-pointer">In Stock</label>
+          <label htmlFor="in_stock" className="text-xs text-brand-black font-medium cursor-pointer">{at('pf_in_stock')}</label>
         </div>
 
         <div className="flex items-center gap-2">
           <input type="checkbox" id="is_featured" checked={form.is_featured !== false} onChange={e => set('is_featured', e.target.checked)}
             className="w-4 h-4 text-brand-crimson border-brand-border rounded focus:ring-brand-crimson" />
-          <label htmlFor="is_featured" className="text-xs text-brand-black font-medium cursor-pointer font-bengali">
-            ল্যান্ডিং পেজের বুটিক গ্যালারিতে দেখান (Show on Landing Page)
+          <label htmlFor="is_featured" className="text-xs text-brand-black font-medium cursor-pointer">
+            {at('pf_show_landing')}
           </label>
         </div>
       </div>
@@ -769,11 +779,11 @@ function ProductForm({
       <div className="flex gap-3 pt-2">
         <button type="submit" disabled={saving || uploading}
           className="flex-1 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-medium transition-colors">
-          {uploading ? 'Uploading media...' : saving ? 'Saving...' : form.id ? 'Update Product' : 'Add Product'}
+          {uploading ? at('pf_btn_uploading') : saving ? at('saving') : form.id ? at('pf_btn_update') : at('pf_btn_add')}
         </button>
         <button type="button" onClick={onCancel}
           className="px-5 py-2.5 border border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black text-xs uppercase tracking-wider transition-colors">
-          Cancel
+          {at('cancel')}
         </button>
       </div>
     </form>
@@ -783,6 +793,7 @@ function ProductForm({
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function ParbondeskDashboard() {
   const navigate = useNavigate();
+  const { at, language, formatPrice } = useAdminTranslation();
   const [activeTab, setActiveTab] = useState('products');
 
   // Products state
@@ -1623,6 +1634,33 @@ export default function ParbondeskDashboard() {
     }
   };
 
+  const getLocalizedCat = useCallback(
+    (catName) => {
+      if (!catName) return '';
+      const found = categoryTree.find(
+        (c) => c.name_en.toLowerCase() === String(catName).trim().toLowerCase()
+      );
+      if (!found) return catName;
+      return language === 'bn' ? found.name_bn || found.name_en : found.name_en;
+    },
+    [categoryTree, language]
+  );
+
+  const getLocalizedSub = useCallback(
+    (catName, subName) => {
+      if (!subName) return '';
+      const parent = categoryTree.find(
+        (c) => c.name_en.toLowerCase() === String(catName || '').trim().toLowerCase()
+      );
+      const sub = parent?.subcategories?.find(
+        (s) => s.name_en.toLowerCase() === String(subName).trim().toLowerCase()
+      );
+      if (!sub) return subName;
+      return language === 'bn' ? sub.name_bn || sub.name_en : sub.name_en;
+    },
+    [categoryTree, language]
+  );
+
   // ── Overview KPI Calculations ──
   const kpis = useMemo(() => {
     const todayKey = new Date().toDateString();
@@ -1646,34 +1684,34 @@ export default function ParbondeskDashboard() {
 
     return [
       {
-        label: "Today's Orders",
-        value: todaysOrders.toLocaleString('en-IN'),
-        sub: 'Placed today',
+        label: at('kpi_today_label'),
+        value: todaysOrders.toLocaleString(language === 'bn' ? 'bn-BD' : 'en-IN'),
+        sub: at('kpi_today_sub'),
         accent: 'border-t-brand-black',
       },
       {
-        label: 'Pending Orders',
-        value: pendingOrders.toLocaleString('en-IN'),
-        sub: 'Awaiting confirmation',
+        label: at('kpi_pending_label'),
+        value: pendingOrders.toLocaleString(language === 'bn' ? 'bn-BD' : 'en-IN'),
+        sub: at('kpi_pending_sub'),
         accent: 'border-t-amber-500',
         valueClass: pendingOrders > 0 ? 'text-amber-700' : 'text-brand-black',
       },
       {
-        label: 'Total Revenue',
-        value: `৳${totalRevenue.toLocaleString('en-IN')}`,
-        sub: 'Confirmed / Shipped / Delivered',
+        label: at('kpi_revenue_label'),
+        value: formatPrice(totalRevenue),
+        sub: at('kpi_revenue_sub'),
         accent: 'border-t-brand-crimson',
         valueClass: 'text-brand-crimson',
       },
       {
-        label: 'Out-of-Stock Products',
-        value: outOfStockProducts.toLocaleString('en-IN'),
-        sub: 'Needs restock',
+        label: at('kpi_oos_label'),
+        value: outOfStockProducts.toLocaleString(language === 'bn' ? 'bn-BD' : 'en-IN'),
+        sub: at('kpi_oos_sub'),
         accent: 'border-t-[#C5A059]',
         valueClass: outOfStockProducts > 0 ? 'text-brand-crimson' : 'text-brand-black',
       },
     ];
-  }, [orders, products]);
+  }, [orders, products, at, language, formatPrice]);
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -1689,24 +1727,25 @@ export default function ParbondeskDashboard() {
                   alt="Tero Parbaan"
                   className="h-8 w-8 rounded-full object-cover shrink-0 border border-[#C5A059]/40"
                 />
-                <span>Tero Parbaan</span>
+                <span>{at('brand_name')}</span>
               </Link>
-              <span className="text-[9px] uppercase tracking-widest text-[#C5A059]/80 bg-white/5 border border-[#C5A059]/20 px-2 py-0.5 font-sans">
-                Operations Desk
+              <span className="hidden sm:inline-block text-[9px] uppercase tracking-widest text-[#C5A059]/80 bg-white/5 border border-[#C5A059]/20 px-2 py-0.5 font-sans">
+                {at('operations_desk')}
               </span>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-5 text-xs font-sans">
-              <div className="hidden sm:flex items-center gap-2 text-stone-400">
+            <div className="flex items-center gap-2 sm:gap-4 text-xs font-sans">
+              <AdminLanguageToggle />
+              <div className="hidden md:flex items-center gap-2 text-stone-400">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Live Session</span>
+                <span>{at('live_session')}</span>
               </div>
-              <Link to="/" className="text-stone-400 hover:text-white border border-stone-600 hover:border-stone-400 px-2.5 py-1 transition-colors">
-                &larr; Storefront
+              <Link to="/" className="text-stone-300 hover:text-white border border-stone-600 hover:border-stone-400 px-2.5 py-1 transition-colors whitespace-nowrap">
+                &larr; <span className="hidden sm:inline">{at('view_storefront')}</span>
               </Link>
               <button onClick={handleLogout}
-                className="text-stone-400 hover:text-white border border-stone-600 hover:border-brand-red hover:bg-brand-red/20 px-2.5 py-1 transition-colors">
-                Sign Out
+                className="text-stone-300 hover:text-white border border-stone-600 hover:border-brand-red hover:bg-brand-red/20 px-2.5 py-1 transition-colors whitespace-nowrap">
+                {at('logout')}
               </button>
             </div>
           </div>
@@ -1715,8 +1754,8 @@ export default function ParbondeskDashboard() {
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
           {/* Page Title */}
           <div className="mb-6">
-            <h1 className="font-serif text-2xl sm:text-3xl text-brand-black font-medium">Admin Dashboard</h1>
-            <p className="text-xs text-brand-stone font-sans mt-1">Manage products, track orders, and print courier memos</p>
+            <h1 className="font-serif text-2xl sm:text-3xl text-brand-black font-medium">{at('dashboard_title')}</h1>
+            <p className="text-xs text-brand-stone font-sans mt-1">{at('dashboard_subtitle')}</p>
           </div>
 
           {/* Overview KPI Cards */}
@@ -1742,11 +1781,11 @@ export default function ParbondeskDashboard() {
           {/* Tab Switcher */}
           <div className="flex border-b border-brand-border mb-6 gap-1 overflow-x-auto no-scrollbar">
             {[
-              { id: 'products', label: '📦 Products' },
-              { id: 'categories', label: `🏷️ Categories / ক্যাটাগরি (${categoryTree.length})` },
-              { id: 'orders', label: `📋 Orders (${orders.length})` },
-              { id: 'reviews', label: `💬 Reviews (${reviews.length})` },
-              { id: 'settings', label: '⚙️ Settings' },
+              { id: 'products', label: at('tab_products') },
+              { id: 'categories', label: `${at('tab_categories')} (${categoryTree.length})` },
+              { id: 'orders', label: `${at('tab_orders')} (${orders.length})` },
+              { id: 'reviews', label: `${at('tab_reviews')} (${reviews.length})` },
+              { id: 'settings', label: at('tab_settings') },
             ].map(tab => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 className={`px-6 py-2.5 text-xs uppercase tracking-wider font-sans border-b-2 whitespace-nowrap transition-all ${
@@ -1763,9 +1802,9 @@ export default function ParbondeskDashboard() {
           {activeTab === 'categories' && (
             <div className="space-y-6">
               <div>
-                <h2 className="font-serif text-xl text-brand-black">Categories &amp; Subcategories Manager</h2>
+                <h2 className="font-serif text-xl text-brand-black">{at('cat_mgr_title')}</h2>
                 <p className="text-xs text-brand-stone font-sans mt-0.5">
-                  Add, rename (English &amp; বাংলা), reorder, or delete any category and subcategory across the storefront
+                  {at('cat_mgr_subtitle')}
                 </p>
               </div>
 
@@ -1782,36 +1821,36 @@ export default function ParbondeskDashboard() {
 
               {/* Top Card: Add New Category */}
               <form onSubmit={handleCreateCategory} className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-4">
-                <h3 className="font-serif text-lg text-brand-black">নতুন ক্যাটাগরি যোগ করুন / Add New Category</h3>
+                <h3 className="font-serif text-lg text-brand-black">{at('cat_add_heading')}</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
-                      English Name *
+                      {at('cat_en_label')}
                     </label>
                     <input
                       type="text"
                       required
                       value={newCatEn}
                       onChange={(e) => setNewCatEn(e.target.value)}
-                      placeholder="e.g. Saree"
+                      placeholder={at('cat_en_ph')}
                       className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
-                      Bangla Name (বাংলা)
+                      {at('cat_bn_label')}
                     </label>
                     <input
                       type="text"
                       value={newCatBn}
                       onChange={(e) => setNewCatBn(e.target.value)}
-                      placeholder="যেমন: শাড়ি"
+                      placeholder={at('cat_bn_ph')}
                       className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black font-bengali focus:border-brand-crimson focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1">
-                      Sort Order
+                      {at('cat_sort_label')}
                     </label>
                     <input
                       type="number"
@@ -1826,7 +1865,7 @@ export default function ParbondeskDashboard() {
                     disabled={addingCatSubmitting || !newCatEn.trim()}
                     className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-sans font-medium transition-colors"
                   >
-                    {addingCatSubmitting ? 'Adding...' : 'Add Category / যোগ করুন'}
+                    {addingCatSubmitting ? at('adding') : at('cat_add_submit')}
                   </button>
                 </div>
               </form>
@@ -1834,7 +1873,7 @@ export default function ParbondeskDashboard() {
               {/* All Categories & Subcategories List */}
               {categoryTree.length === 0 ? (
                 <div className="bg-white border border-brand-border p-8 text-center text-xs text-brand-stone">
-                  No categories yet. Add your first category above.
+                  {at('cat_empty')}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -1849,7 +1888,7 @@ export default function ParbondeskDashboard() {
                         {isEditingThisCat ? (
                           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end pb-3 border-b border-brand-border">
                             <div>
-                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">English Name</label>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">{at('cat_en_label')}</label>
                               <input
                                 type="text"
                                 value={editCatEn}
@@ -1858,7 +1897,7 @@ export default function ParbondeskDashboard() {
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">Bangla Name</label>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">{at('cat_bn_label')}</label>
                               <input
                                 type="text"
                                 value={editCatBn}
@@ -1867,7 +1906,7 @@ export default function ParbondeskDashboard() {
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">Sort Order</label>
+                              <label className="block text-[10px] uppercase tracking-wider text-brand-stone font-semibold mb-1">{at('cat_sort_label')}</label>
                               <input
                                 type="number"
                                 value={editCatOrder}
@@ -1882,14 +1921,14 @@ export default function ParbondeskDashboard() {
                                 onClick={() => handleUpdateCategory(cat.id)}
                                 className="px-3.5 py-1.5 bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs font-medium disabled:opacity-60"
                               >
-                                {catBusy ? 'Saving...' : 'Save / সংরক্ষণ'}
+                                {catBusy ? at('saving') : at('save')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingCatId(null)}
                                 className="px-3 py-1.5 border border-brand-border text-xs text-brand-stone hover:text-brand-black"
                               >
-                                Cancel / বাতিল
+                                {at('cancel')}
                               </button>
                             </div>
                           </div>
@@ -1901,11 +1940,11 @@ export default function ParbondeskDashboard() {
                                 <span className="text-brand-stone">&bull;</span>
                                 <span className="font-bengali text-base text-brand-crimson font-medium">{cat.name_bn}</span>
                                 <span className="text-[10px] px-2 py-0.5 bg-[#FAF8F5] border border-brand-border text-brand-stone">
-                                  Order: {cat.sort_order}
+                                  {at('cat_order_badge')} {cat.sort_order}
                                 </span>
                               </div>
                               <p className="text-[11px] text-brand-stone font-sans mt-0.5">
-                                {cat.subcategories?.length || 0} subcategories &bull; {cat.product_count || 0} products
+                                {cat.subcategories?.length || 0} {at('cat_sub_count')} &bull; {cat.product_count || 0} {at('cat_prod_count')}
                               </p>
                             </div>
 
@@ -1920,7 +1959,7 @@ export default function ParbondeskDashboard() {
                                 }}
                                 className="px-3 py-1.5 border border-brand-border text-brand-black hover:border-brand-crimson hover:text-brand-crimson text-xs transition-colors"
                               >
-                                Edit / পরিবর্তন করুন
+                                {at('edit')}
                               </button>
                               <button
                                 type="button"
@@ -1928,7 +1967,7 @@ export default function ParbondeskDashboard() {
                                 onClick={() => handleDeleteCategory(cat)}
                                 className="px-3 py-1.5 border border-brand-red/30 text-brand-red-hover hover:bg-brand-red-light text-xs transition-colors disabled:opacity-60"
                               >
-                                Delete / মুছুন
+                                {at('delete')}
                               </button>
                             </div>
                           </div>
@@ -1937,7 +1976,7 @@ export default function ParbondeskDashboard() {
                         {/* Subcategories Panel Inside Category Card */}
                         <div className="space-y-3">
                           <p className="text-[10px] uppercase tracking-wider text-brand-stone font-semibold">
-                            Subcategories ({cat.subcategories?.length || 0})
+                            {at('cat_sub_heading')} ({cat.subcategories?.length || 0})
                           </p>
 
                           {/* Existing Subcategories List */}
@@ -1970,14 +2009,14 @@ export default function ParbondeskDashboard() {
                                         onClick={() => handleUpdateSubcategory(sub.id)}
                                         className="px-2.5 py-1 bg-brand-crimson text-white text-[11px] font-medium"
                                       >
-                                        {subBusy ? '...' : 'Save'}
+                                        {subBusy ? '...' : at('save')}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setEditingSubId(null)}
                                         className="px-2 py-1 border border-brand-border text-[11px] text-brand-stone"
                                       >
-                                        Cancel
+                                        {at('cancel')}
                                       </button>
                                     </div>
                                   );
@@ -1993,7 +2032,7 @@ export default function ParbondeskDashboard() {
                                     <span className="font-bengali text-brand-crimson">{sub.name_bn}</span>
                                     <button
                                       type="button"
-                                      title="Edit subcategory"
+                                      title={at('edit')}
                                       onClick={() => {
                                         setEditingSubId(sub.id);
                                         setEditSubEn(sub.name_en);
@@ -2006,7 +2045,7 @@ export default function ParbondeskDashboard() {
                                     <button
                                       type="button"
                                       disabled={subBusy}
-                                      title="Delete subcategory"
+                                      title={at('delete')}
                                       onClick={() => handleDeleteSubcategory(sub)}
                                       className="text-brand-stone hover:text-brand-crimson disabled:opacity-50"
                                     >
@@ -2017,7 +2056,7 @@ export default function ParbondeskDashboard() {
                               })}
                             </div>
                           ) : (
-                            <p className="text-xs text-brand-stone italic">No subcategories yet.</p>
+                            <p className="text-xs text-brand-stone italic">{at('cat_sub_empty')}</p>
                           )}
 
                           {/* Inline Add Subcategory Bar */}
@@ -2031,7 +2070,7 @@ export default function ParbondeskDashboard() {
                                   [cat.id]: { ...draft, en: e.target.value },
                                 }))
                               }
-                              placeholder="New Subcategory (EN, e.g. Muslin)"
+                              placeholder={at('cat_sub_en_ph')}
                               className="w-48 px-2.5 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:border-brand-crimson focus:outline-none"
                             />
                             <input
@@ -2043,7 +2082,7 @@ export default function ParbondeskDashboard() {
                                   [cat.id]: { ...draft, bn: e.target.value },
                                 }))
                               }
-                              placeholder="বাংলা নাম (যেমন: মসলিন)"
+                              placeholder={at('cat_sub_bn_ph')}
                               className="w-44 px-2.5 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black font-bengali focus:border-brand-crimson focus:outline-none"
                             />
                             <button
@@ -2052,7 +2091,7 @@ export default function ParbondeskDashboard() {
                               onClick={() => handleCreateSubcategory(cat.id)}
                               className="px-3.5 py-1.5 bg-brand-black hover:bg-brand-crimson disabled:opacity-50 text-white text-xs font-medium transition-colors"
                             >
-                              {addingSubForCatId === cat.id ? 'Adding...' : '+ Add / যোগ করুন'}
+                              {addingSubForCatId === cat.id ? at('adding') : at('cat_sub_add_btn')}
                             </button>
                           </div>
                         </div>
@@ -2068,7 +2107,7 @@ export default function ParbondeskDashboard() {
           {activeTab === 'products' && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-serif text-xl text-brand-black">Product Catalog</h2>
+                <h2 className="font-serif text-xl text-brand-black">{at('products_heading')}</h2>
                 <div className="flex flex-wrap items-center gap-2.5">
                   {products.length > 0 && (
                     <button
@@ -2078,14 +2117,14 @@ export default function ParbondeskDashboard() {
                       className="px-3.5 py-2 border border-brand-crimson text-brand-crimson hover:bg-brand-crimson hover:text-white disabled:opacity-50 text-xs font-sans font-medium transition-colors rounded-sm"
                     >
                       {clearingProducts
-                        ? 'Clearing...'
-                        : 'সব টেস্ট প্রোডাক্ট মুছুন / Clear All Test Products'}
+                        ? at('products_clearing')
+                        : at('products_clear_all')}
                     </button>
                   )}
                   {!showForm && (
                     <button onClick={() => { setShowForm(true); setEditProduct(null); }}
                       className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-hover text-white text-xs uppercase tracking-wider font-sans transition-colors">
-                      + Add Product
+                      {at('products_add_btn')}
                     </button>
                   )}
                 </div>
@@ -2095,7 +2134,9 @@ export default function ParbondeskDashboard() {
               {showForm && (
                 <div className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm">
                   <h3 className="font-serif text-lg text-brand-black mb-4">
-                    {editProduct ? `Edit: ${editProduct.title_en}` : 'New Product'}
+                    {editProduct
+                      ? `${at('products_edit_title')}: ${language === 'bn' ? (editProduct.title_bn || editProduct.title_en) : editProduct.title_en}`
+                      : at('products_new_title')}
                   </h3>
                   <style>{`.inp { width:100%; padding:0.5rem 0.75rem; background:#FAF8F5; border:1px solid #E5E0D8; font-size:0.75rem; color:#1A1A1A; outline:none; }
                     .inp:focus { border-color: var(--brand-red); }
@@ -2106,6 +2147,7 @@ export default function ParbondeskDashboard() {
                     initial={editProduct}
                     categories={categoryOptions}
                     subcategoriesByParent={subcategoriesByParent}
+                    categoryTree={categoryTree}
                     onAddCategory={handleAddCategory}
                     onSave={handleSaveProduct}
                     onCancel={() => { setShowForm(false); setEditProduct(null); }}
@@ -2120,13 +2162,13 @@ export default function ParbondeskDashboard() {
 
               {/* Loading */}
               {productsLoading && (
-                <div className="text-center py-16 text-brand-stone font-sans text-sm">Loading products...</div>
+                <div className="text-center py-16 text-brand-stone font-sans text-sm">{at('products_loading')}</div>
               )}
 
               {/* Products Table */}
               {!productsLoading && products.length === 0 && (
                 <div className="text-center py-16 text-brand-stone font-sans text-sm">
-                  No products yet. Add your first product above.
+                  {at('products_empty')}
                 </div>
               )}
 
@@ -2135,7 +2177,15 @@ export default function ParbondeskDashboard() {
                   <table className="w-full text-xs font-sans">
                     <thead>
                       <tr className="bg-[#FAF8F5] border-b border-brand-border">
-                        {['Media', 'Title', 'Category', 'Price ৳', 'Stock', 'Landing Page', 'Actions'].map(h => (
+                        {[
+                          at('pt_col_media'),
+                          at('pt_col_title'),
+                          at('pt_col_category'),
+                          at('pt_col_price'),
+                          at('pt_col_stock'),
+                          at('pt_col_landing'),
+                          at('pt_col_actions'),
+                        ].map(h => (
                           <th key={h} className="px-4 py-3 text-left text-[10px] uppercase tracking-wider text-brand-stone font-semibold">{h}</th>
                         ))}
                       </tr>
@@ -2154,26 +2204,34 @@ export default function ParbondeskDashboard() {
                                 )}
                               </div>
                             ) : (
-                              <div className="w-10 h-12 bg-brand-canvas border border-brand-border flex items-center justify-center text-[10px] text-brand-stone">No media</div>
+                              <div className="w-10 h-12 bg-brand-canvas border border-brand-border flex items-center justify-center text-[10px] text-brand-stone">{at('no_media')}</div>
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <div className="font-medium text-brand-black">{p.title_en}</div>
-                            {p.title_bn && <div className="text-brand-stone font-bengali text-[11px]">{p.title_bn}</div>}
+                            <div className="font-medium text-brand-black">
+                              {language === 'bn' ? (p.title_bn || p.title_en) : p.title_en}
+                            </div>
+                            {language === 'bn' && p.title_en && p.title_bn && (
+                              <div className="text-brand-stone text-[11px]">{p.title_en}</div>
+                            )}
+                            {language === 'en' && p.title_bn && (
+                              <div className="text-brand-stone font-bengali text-[11px]">{p.title_bn}</div>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-brand-stone">
-                            {p.category}{p.subcategory ? ` › ${p.subcategory}` : ''}
+                            {getLocalizedCat(p.category)}
+                            {p.subcategory ? ` › ${getLocalizedSub(p.category, p.subcategory)}` : ''}
                           </td>
                           <td className="px-4 py-3 font-semibold text-brand-black">
                             {p.discount_price && Number(p.discount_price) > 0 && Number(p.discount_price) < Number(p.price) ? (
                               <div className="flex items-center gap-1.5">
-                                <span className="text-brand-crimson">৳{Number(p.discount_price).toLocaleString('en-IN')}</span>
+                                <span className="text-brand-crimson">{formatPrice(Number(p.discount_price))}</span>
                                 <span className="text-[11px] text-brand-stone line-through font-normal">
-                                  ৳{Number(p.price).toLocaleString('en-IN')}
+                                  {formatPrice(Number(p.price))}
                                 </span>
                               </div>
                             ) : (
-                              <span>৳{p.price?.toLocaleString('en-IN')}</span>
+                              <span>{formatPrice(p.price)}</span>
                             )}
                           </td>
                           <td className="px-4 py-3">
@@ -2183,7 +2241,7 @@ export default function ParbondeskDashboard() {
                               aria-checked={Boolean(p.in_stock)}
                               disabled={togglingStockId === p.id}
                               onClick={() => handleToggleStock(p)}
-                              title="Click to toggle stock status"
+                              title={at('pt_col_stock')}
                               className="inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer group"
                             >
                               <span
@@ -2200,7 +2258,7 @@ export default function ParbondeskDashboard() {
                               <span className={`text-[10px] uppercase tracking-wider font-medium ${
                                 p.in_stock ? 'text-emerald-700' : 'text-brand-red'
                               }`}>
-                                {togglingStockId === p.id ? 'Saving...' : p.in_stock ? 'In Stock' : 'Out of Stock'}
+                                {togglingStockId === p.id ? at('saving') : p.in_stock ? at('pt_in_stock') : at('pt_out_of_stock')}
                               </span>
                             </button>
                           </td>
@@ -2209,7 +2267,7 @@ export default function ParbondeskDashboard() {
                               type="button"
                               disabled={togglingFeaturedId === p.id}
                               onClick={() => handleToggleFeatured(p)}
-                              title="Toggle visibility on Landing Page Boutique Gallery"
+                              title={p.is_featured !== false ? at('pt_hide_landing_action') : at('pt_show_landing_action')}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors disabled:opacity-60 ${
                                 p.is_featured !== false
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -2218,10 +2276,10 @@ export default function ParbondeskDashboard() {
                             >
                               <span>
                                 {togglingFeaturedId === p.id
-                                  ? 'Saving...'
+                                  ? at('saving')
                                   : p.is_featured !== false
-                                    ? '🏠 ল্যান্ডিং পেজে আছে'
-                                    : 'লুকানো (Hidden)'}
+                                    ? `🏠 ${at('pt_on_landing')}`
+                                    : at('pt_hidden_landing')}
                               </span>
                             </button>
                           </td>
@@ -2229,11 +2287,11 @@ export default function ParbondeskDashboard() {
                             <div className="flex items-center gap-2">
                               <button onClick={() => { setEditProduct(p); setShowForm(true); }}
                                 className="px-2.5 py-1 border border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black transition-colors text-[10px] uppercase tracking-wider">
-                                Edit
+                                {at('edit')}
                               </button>
                               <button onClick={() => handleDeleteProduct(p.id, p.title_en)}
                                 className="px-2.5 py-1 border border-brand-red/30 text-brand-red-hover hover:bg-brand-red-light hover:border-brand-red transition-colors text-[10px] uppercase tracking-wider">
-                                Delete
+                                {at('delete')}
                               </button>
                             </div>
                           </td>
@@ -2242,7 +2300,7 @@ export default function ParbondeskDashboard() {
                     </tbody>
                   </table>
                   <div className="px-4 py-2.5 border-t border-brand-border text-[11px] text-brand-stone font-sans">
-                    {products.length} product{products.length !== 1 ? 's' : ''} in catalog
+                    {products.length} {products.length === 1 ? at('products_count_single') : at('products_count_plural')}
                   </div>
                 </div>
               )}
@@ -2253,10 +2311,10 @@ export default function ParbondeskDashboard() {
           {activeTab === 'orders' && (
             <div className="space-y-5">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif text-xl text-brand-black">Incoming Orders</h2>
+                <h2 className="font-serif text-xl text-brand-black">{at('orders_heading')}</h2>
                 <button onClick={fetchOrders}
                   className="px-4 py-2 border border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black text-xs uppercase tracking-wider font-sans transition-colors">
-                  ↻ Refresh
+                  {at('refresh')}
                 </button>
               </div>
 
@@ -2265,11 +2323,11 @@ export default function ParbondeskDashboard() {
               )}
 
               {ordersLoading && (
-                <div className="text-center py-16 text-brand-stone font-sans text-sm">Loading orders...</div>
+                <div className="text-center py-16 text-brand-stone font-sans text-sm">{at('orders_loading')}</div>
               )}
 
               {!ordersLoading && orders.length === 0 && (
-                <div className="text-center py-16 text-brand-stone font-sans text-sm">No orders yet.</div>
+                <div className="text-center py-16 text-brand-stone font-sans text-sm">{at('orders_empty')}</div>
               )}
 
               {!ordersLoading && orders.length > 0 && (
@@ -2280,9 +2338,9 @@ export default function ParbondeskDashboard() {
                     const isUpdating = updatingOrderId === order.id;
 
                     const nextStageMap = {
-                      Pending: { status: 'Confirmed', label: '✓ Confirm Order', cls: 'bg-blue-600 hover:bg-blue-700 text-white' },
-                      Confirmed: { status: 'Shipped', label: '🚚 Mark Shipped', cls: 'bg-violet-600 hover:bg-violet-700 text-white' },
-                      Shipped: { status: 'Delivered', label: '✓ Mark Delivered', cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
+                      Pending: { status: 'Confirmed', label: at('order_confirm_btn'), cls: 'bg-blue-600 hover:bg-blue-700 text-white' },
+                      Confirmed: { status: 'Shipped', label: at('order_ship_btn'), cls: 'bg-violet-600 hover:bg-violet-700 text-white' },
+                      Shipped: { status: 'Delivered', label: at('order_deliver_btn'), cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
                     };
                     const nextAction = nextStageMap[order.status];
 
@@ -2302,7 +2360,7 @@ export default function ParbondeskDashboard() {
                                     href={`tel:${tel}`}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] uppercase tracking-wider font-medium bg-[#FAF8F5] border border-brand-border text-brand-black hover:border-brand-crimson hover:text-brand-crimson transition-colors"
                                   >
-                                    Call
+                                    {at('order_call')}
                                   </a>
                                 )}
                                 {waUrl !== '#' && (
@@ -2312,17 +2370,17 @@ export default function ParbondeskDashboard() {
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] uppercase tracking-wider font-medium bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors"
                                   >
-                                    WhatsApp
+                                    {at('order_whatsapp')}
                                   </a>
                                 )}
                               </div>
                               <div>📍 {order.address}</div>
-                              <div>🕐 {new Date(order.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+                              <div>🕐 {new Date(order.created_at).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}</div>
                             </div>
                           </div>
                           <div className="text-right">
-                            <div className="font-serif text-xl text-brand-crimson font-bold">৳{Number(order.total || 0).toLocaleString('en-IN')}</div>
-                            <div className="text-[10px] text-brand-stone font-sans">Total (COD)</div>
+                            <div className="font-serif text-xl text-brand-crimson font-bold">{formatPrice(Number(order.total || 0))}</div>
+                            <div className="text-[10px] text-brand-stone font-sans">{at('order_total_cod')}</div>
                           </div>
                         </div>
 
@@ -2331,16 +2389,16 @@ export default function ParbondeskDashboard() {
 
                         {/* Items */}
                         <div className="border-t border-brand-border pt-3 mb-4">
-                          <p className="text-[10px] uppercase tracking-wider text-brand-stone font-sans mb-2">Items Ordered</p>
+                          <p className="text-[10px] uppercase tracking-wider text-brand-stone font-sans mb-2">{at('order_items_label')}</p>
                           <div className="space-y-1.5">
                             {(Array.isArray(order.items) ? order.items : []).map((item, idx) => (
                               <div key={idx} className="flex justify-between items-center text-xs font-sans">
                                 <span className="text-brand-black">
-                                  {item.title_en || item.title?.en || item.title || 'Item'}
+                                  {(language === 'bn' ? (item.title_bn || item.title?.bn) : null) || item.title_en || item.title?.en || item.title || 'Item'}
                                   {item.size ? ` (${item.size})` : ''}
                                   {' '}&times; {item.quantity || 1}
                                 </span>
-                                <span className="font-semibold text-brand-black">৳{((item.price || 0) * (item.quantity || 1)).toLocaleString('en-IN')}</span>
+                                <span className="font-semibold text-brand-black">{formatPrice((item.price || 0) * (item.quantity || 1))}</span>
                               </div>
                             ))}
                           </div>
@@ -2350,7 +2408,7 @@ export default function ParbondeskDashboard() {
                         <div className="border-t border-brand-border pt-3 flex flex-wrap items-center justify-between gap-2.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <label className="text-[10px] uppercase tracking-wider text-brand-stone font-sans font-semibold">
-                              Status:
+                              {at('order_status_label')}
                             </label>
                             <select
                               value={order.status}
@@ -2359,7 +2417,9 @@ export default function ParbondeskDashboard() {
                               className="px-2.5 py-1.5 bg-[#FAF8F5] border border-brand-border text-xs font-sans text-brand-black focus:outline-none focus:border-brand-crimson disabled:opacity-60"
                             >
                               {ALL_ORDER_STATUSES.map(st => (
-                                <option key={st} value={st}>{st}</option>
+                                <option key={st} value={st}>
+                                  {at(`status_${st}`) !== `status_${st}` ? at(`status_${st}`) : st}
+                                </option>
                               ))}
                             </select>
 
@@ -2381,7 +2441,7 @@ export default function ParbondeskDashboard() {
                                 onClick={() => handleOrderStatus(order.id, 'Rejected')}
                                 className="px-3 py-1.5 bg-brand-red-light hover:bg-brand-red hover:text-white border border-brand-red/30 text-brand-red-hover text-[11px] uppercase tracking-wider font-sans font-medium transition-colors disabled:opacity-60"
                               >
-                                ✕ Reject
+                                {at('order_reject_btn')}
                               </button>
                             )}
                           </div>
@@ -2391,7 +2451,7 @@ export default function ParbondeskDashboard() {
                             onClick={() => setPrintOrder(order)}
                             className="px-3.5 py-1.5 border border-brand-border bg-[#FAF8F5] hover:border-brand-black text-brand-black text-[11px] uppercase tracking-wider font-sans font-medium transition-colors"
                           >
-                            🖨 Print Memo
+                            {at('order_print_memo')}
                           </button>
                         </div>
                       </div>
@@ -2406,18 +2466,18 @@ export default function ParbondeskDashboard() {
           {activeTab === 'settings' && (
             <div className="max-w-3xl space-y-6">
               <div>
-                <h2 className="font-serif text-xl text-brand-black">Store Settings</h2>
+                <h2 className="font-serif text-xl text-brand-black">{at('set_title')}</h2>
                 <p className="text-xs text-brand-stone font-sans mt-0.5">
-                  Configure live delivery charges and product-wise discount offers
+                  {at('set_subtitle')}
                 </p>
               </div>
 
               {/* Card 1: Delivery Charges */}
               <div className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-4">
                 <div>
-                  <h3 className="font-serif text-lg text-brand-black">Delivery Charges</h3>
+                  <h3 className="font-serif text-lg text-brand-black">{at('set_delivery_title')}</h3>
                   <p className="text-[11px] text-brand-stone font-sans mt-0.5">
-                    Applied automatically at customer checkout
+                    {at('set_delivery_sub')}
                   </p>
                 </div>
 
@@ -2429,13 +2489,13 @@ export default function ParbondeskDashboard() {
                 )}
 
                 {settingsLoading ? (
-                  <div className="text-center py-8 text-brand-stone font-sans text-sm">Loading settings...</div>
+                  <div className="text-center py-8 text-brand-stone font-sans text-sm">{at('loading')}</div>
                 ) : (
                   <form onSubmit={handleSaveSettings} className="space-y-4 text-sm font-sans">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                          Dhaka Delivery Charge (৳)
+                          {at('set_dhaka_charge')}
                         </label>
                         <input
                           type="number"
@@ -2448,7 +2508,7 @@ export default function ParbondeskDashboard() {
                       </div>
                       <div>
                         <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                          Outside Dhaka Delivery Charge (৳)
+                          {at('set_outside_charge')}
                         </label>
                         <input
                           type="number"
@@ -2467,7 +2527,7 @@ export default function ParbondeskDashboard() {
                         disabled={settingsSaving}
                         className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-medium transition-colors"
                       >
-                        {settingsSaving ? 'Saving...' : 'Save Delivery Charges'}
+                        {settingsSaving ? at('saving') : at('set_delivery_save')}
                       </button>
                     </div>
                   </form>
@@ -2477,9 +2537,9 @@ export default function ParbondeskDashboard() {
               {/* Card 2: Product-Wise Discount Offer */}
               <div className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-5 text-sm font-sans">
                 <div>
-                  <h3 className="font-serif text-lg text-brand-black">Product-Wise Discount Offer</h3>
+                  <h3 className="font-serif text-lg text-brand-black">{at('set_discount_title')}</h3>
                   <p className="text-[11px] text-brand-stone mt-0.5">
-                    Select any product to apply a fixed (৳ Off) or percentage (% Off) promotional offer
+                    {at('set_discount_sub')}
                   </p>
                 </div>
 
@@ -2494,7 +2554,7 @@ export default function ParbondeskDashboard() {
                   {/* 1. Select Product */}
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                      Select Product *
+                      {at('set_select_prod')}
                     </label>
                     <select
                       required
@@ -2506,10 +2566,10 @@ export default function ParbondeskDashboard() {
                       }}
                       className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
                     >
-                      <option value="">— Choose a product —</option>
+                      <option value="">{at('set_choose_prod')}</option>
                       {products.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.title_en} ({p.category}) — ৳{Number(p.price || 0).toLocaleString('en-IN')}
+                          {language === 'bn' ? (p.title_bn || p.title_en) : p.title_en} ({getLocalizedCat(p.category)}) — {formatPrice(Number(p.price || 0))}
                         </option>
                       ))}
                     </select>
@@ -2519,7 +2579,7 @@ export default function ParbondeskDashboard() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        Discount Type
+                        {at('set_disc_type')}
                       </label>
                       <div className="grid grid-cols-2 border border-brand-border bg-[#FAF8F5] p-0.5">
                         <button
@@ -2531,7 +2591,7 @@ export default function ParbondeskDashboard() {
                               : 'text-brand-stone hover:text-brand-black'
                           }`}
                         >
-                          Fixed (৳ Off)
+                          {at('set_disc_fixed')}
                         </button>
                         <button
                           type="button"
@@ -2542,14 +2602,14 @@ export default function ParbondeskDashboard() {
                               : 'text-brand-stone hover:text-brand-black'
                           }`}
                         >
-                          Percentage (% Off)
+                          {at('set_disc_percent')}
                         </button>
                       </div>
                     </div>
 
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        Discount Value ({discountType === 'fixed' ? '৳' : '%'}) *
+                        {at('set_disc_val')} ({discountType === 'fixed' ? '৳' : '%'}) *
                       </label>
                       <input
                         type="number"
@@ -2601,7 +2661,7 @@ export default function ParbondeskDashboard() {
                       disabled={discountSaving || !discountPreview?.valid}
                       className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-50 text-white text-xs uppercase tracking-wider font-medium transition-colors"
                     >
-                      {discountSaving ? 'Applying...' : 'Apply Offer (OK)'}
+                      {discountSaving ? at('saving') : at('set_disc_apply')}
                     </button>
                   </div>
                 </form>
@@ -2610,13 +2670,13 @@ export default function ParbondeskDashboard() {
                 <div className="border-t border-brand-border pt-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs uppercase tracking-wider font-semibold text-brand-black">
-                      Active Product Discounts ({activeDiscountProducts.length})
+                      {at('set_active_discounts')} ({activeDiscountProducts.length})
                     </h4>
                   </div>
 
                   {activeDiscountProducts.length === 0 ? (
                     <p className="text-xs text-brand-stone italic">
-                      No active product discounts right now.
+                      {at('set_no_discounts')}
                     </p>
                   ) : (
                     <div className="divide-y divide-brand-border border border-brand-border">
@@ -2682,9 +2742,9 @@ export default function ParbondeskDashboard() {
             <div className="space-y-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-xl text-brand-black">Customer Reviews &amp; Social Screenshots</h2>
+                  <h2 className="font-serif text-xl text-brand-black">{at('rev_title')}</h2>
                   <p className="text-xs text-brand-stone font-sans mt-0.5">
-                    Moderate website reviews and publish WhatsApp, Facebook, or Instagram screenshots
+                    {at('rev_subtitle')}
                   </p>
                 </div>
                 <button
@@ -2692,7 +2752,7 @@ export default function ParbondeskDashboard() {
                   onClick={fetchReviews}
                   className="px-4 py-2 border border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black text-xs uppercase tracking-wider font-sans transition-colors"
                 >
-                  ↻ Refresh
+                  {at('refresh')}
                 </button>
               </div>
 
@@ -2707,19 +2767,19 @@ export default function ParbondeskDashboard() {
                 <div className="flex items-center justify-between border-b border-brand-border pb-3">
                   <div>
                     <h3 className="font-serif text-lg text-brand-black">
-                      কাস্টমার রিভিউ কন্ট্রোল &bull; Website Reviews ({websiteReviewsList.length})
+                      {at('rev_web_title')} ({websiteReviewsList.length})
                     </h3>
                     <p className="text-[11px] text-brand-stone font-sans">
-                      Highlight featured reviews to pin them first, hide unwanted reviews, or delete permanently
+                      {at('rev_web_sub')}
                     </p>
                   </div>
                 </div>
 
                 {reviewsLoading ? (
-                  <div className="text-center py-10 text-brand-stone font-sans text-sm">Loading reviews...</div>
+                  <div className="text-center py-10 text-brand-stone font-sans text-sm">{at('rev_loading')}</div>
                 ) : websiteReviewsList.length === 0 ? (
                   <div className="text-center py-10 text-brand-stone font-sans text-xs italic">
-                    No website customer reviews submitted yet.
+                    {at('rev_web_empty')}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -2748,12 +2808,12 @@ export default function ParbondeskDashboard() {
                                 </span>
                                 {rev.is_highlighted && (
                                   <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider bg-brand-red-light text-brand-crimson border border-brand-gold/50 font-sans font-semibold">
-                                    Highlighted
+                                    {at('rev_highlighted')}
                                   </span>
                                 )}
                                 {rev.is_hidden && (
                                   <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider bg-stone-200 text-stone-700 font-sans font-semibold">
-                                    Hidden
+                                    {at('rev_hidden')}
                                   </span>
                                 )}
                               </div>
@@ -2761,7 +2821,7 @@ export default function ParbondeskDashboard() {
                                 &ldquo;{rev.comment}&rdquo;
                               </p>
                               <p className="text-[10px] text-brand-stone font-sans">
-                                {new Date(rev.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                                {new Date(rev.created_at).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}
                               </p>
                             </div>
 
@@ -2776,7 +2836,7 @@ export default function ParbondeskDashboard() {
                                     : 'bg-white border-brand-border text-brand-black hover:border-brand-gold'
                                 }`}
                               >
-                                {rev.is_highlighted ? 'Unhighlight' : 'Highlight'}
+                                {rev.is_highlighted ? at('rev_btn_unhighlight') : at('rev_btn_highlight')}
                               </button>
 
                               <button
@@ -2789,7 +2849,7 @@ export default function ParbondeskDashboard() {
                                     : 'bg-white border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black'
                                 }`}
                               >
-                                {rev.is_hidden ? 'Show' : 'Hide'}
+                                {rev.is_hidden ? at('rev_btn_show') : at('rev_btn_hide')}
                               </button>
 
                               <button
@@ -2798,7 +2858,7 @@ export default function ParbondeskDashboard() {
                                 onClick={() => handleDeleteReview(rev)}
                                 className="px-3 py-1.5 text-[10px] uppercase tracking-wider font-sans font-medium border border-brand-red/30 text-brand-red-hover hover:bg-brand-red-light hover:border-brand-red transition-colors disabled:opacity-60"
                               >
-                                Delete
+                                {at('delete')}
                               </button>
                             </div>
                           </div>
@@ -2813,10 +2873,10 @@ export default function ParbondeskDashboard() {
               <section className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-5">
                 <div className="border-b border-brand-border pb-3">
                   <h3 className="font-serif text-lg text-brand-black">
-                    সোশ্যাল মিডিয়া রিভিউ পোস্ট করুন &bull; Post Social Media Screenshot
+                    {at('rev_social_title')}
                   </h3>
                   <p className="text-[11px] text-brand-stone font-sans">
-                    Upload customer chat or comment screenshots from WhatsApp, Facebook, or Instagram
+                    {at('rev_social_sub')}
                   </p>
                 </div>
 
@@ -2835,21 +2895,21 @@ export default function ParbondeskDashboard() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        কাস্টমারের নাম / Customer Name *
+                        {at('rev_cust_name')}
                       </label>
                       <input
                         type="text"
                         required
                         value={socialCustomerName}
                         onChange={(e) => setSocialCustomerName(e.target.value)}
-                        placeholder="e.g. Dr. Farhana Chowdhury"
+                        placeholder={at('rev_cust_name_ph')}
                         className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
                       />
                     </div>
 
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        কোথাকার রিভিউ / Platform *
+                        {at('rev_platform')}
                       </label>
                       <select
                         value={socialPlatform}
@@ -2866,7 +2926,7 @@ export default function ParbondeskDashboard() {
                   {/* Screenshot Upload via Cloudinary */}
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                      Screenshot Image *
+                      {at('rev_screenshot')}
                     </label>
                     <input
                       ref={socialFileInputRef}
@@ -2908,7 +2968,7 @@ export default function ParbondeskDashboard() {
                           </div>
                         ) : (
                           <p className="text-xs text-brand-black font-medium">
-                            Click to upload screenshot from device gallery / computer
+                            {at('rev_screenshot_btn')}
                           </p>
                         )}
                       </div>
@@ -2950,7 +3010,7 @@ export default function ParbondeskDashboard() {
                       disabled={socialPosting || socialUploading || !socialScreenshotUrl}
                       className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-50 text-white text-xs uppercase tracking-wider font-medium transition-colors"
                     >
-                      {socialPosting ? 'Posting...' : 'ওকে — Post Social Review'}
+                      {socialPosting ? at('saving') : at('rev_post_btn')}
                     </button>
                   </div>
                 </form>
@@ -2958,12 +3018,12 @@ export default function ParbondeskDashboard() {
                 {/* Existing Social Media Reviews List */}
                 <div className="border-t border-brand-border pt-5 space-y-3">
                   <h4 className="text-xs uppercase tracking-wider font-semibold text-brand-black">
-                    Published Social Media Screenshots ({socialReviewsList.length})
+                    {at('rev_posted_list')} ({socialReviewsList.length})
                   </h4>
 
                   {socialReviewsList.length === 0 ? (
                     <p className="text-xs text-brand-stone italic">
-                      No social media screenshots posted yet.
+                      {at('rev_social_empty')}
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

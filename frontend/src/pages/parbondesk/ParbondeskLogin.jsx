@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import { AdminLanguageToggle, useAdminTranslation } from './adminTranslations';
 
 export default function ParbondeskLogin() {
   const [password, setPassword] = useState('');
@@ -8,6 +9,7 @@ export default function ParbondeskLogin() {
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { setAdminToken } = useAdminAuth();
+  const { at, language } = useAdminTranslation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -26,26 +28,24 @@ export default function ParbondeskLogin() {
         setAdminToken(data.token);
         navigate('/parbondesk', { replace: true });
       } else {
-        setError(data.error || 'Invalid credentials. Please try again.');
+        setError(data.error || at('login_invalid'));
         setIsLoading(false);
       }
-    } catch (err) {
-      setError('Connection error. Please check your network and try again.');
+    } catch {
+      setError(at('login_network_err'));
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col justify-center items-center px-4 py-12">
-      {/* Back link — no mention of admin or parbondesk in public areas */}
-      <div className="w-full max-w-sm mb-6 flex items-center justify-between text-xs font-sans text-brand-stone">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col justify-center items-center px-4 py-10 relative">
+      {/* Top Bar: Back Link & Language Switcher */}
+      <div className="w-full max-w-sm mb-6 flex items-center justify-between gap-2 text-xs font-sans text-brand-stone">
         <Link to="/" className="hover:text-brand-crimson transition-colors flex items-center gap-1.5">
           <span>&larr;</span>
-          <span>Return to Storefront</span>
+          <span className={language === 'bn' ? 'font-bengali' : ''}>{at('login_return')}</span>
         </Link>
-        <span className="text-[10px] tracking-widest uppercase bg-white border border-brand-border px-2 py-0.5">
-          Restricted Access
-        </span>
+        <AdminLanguageToggle />
       </div>
 
       {/* Auth Card */}
@@ -60,13 +60,13 @@ export default function ParbondeskLogin() {
             className="h-14 w-14 rounded-full object-cover mx-auto mb-3 border border-brand-border shadow-sm"
           />
           <span className="text-[9px] uppercase tracking-[0.3em] text-brand-stone font-sans block mb-1">
-            Boutique Atelier
+            {at('login_atelier')}
           </span>
-          <h1 className="font-serif text-2xl text-brand-black font-medium tracking-wide">
-            Tero Parbaan
+          <h1 className={`font-serif text-2xl text-brand-black font-medium tracking-wide ${language === 'bn' ? 'font-bengali' : ''}`}>
+            {at('login_title')}
           </h1>
-          <p className="text-xs uppercase tracking-widest text-brand-crimson font-sans mt-1">
-            Operations Console
+          <p className={`text-xs uppercase tracking-widest text-brand-crimson font-sans mt-1 ${language === 'bn' ? 'font-bengali tracking-normal' : ''}`}>
+            {at('login_subtitle')}
           </p>
         </div>
 
@@ -79,14 +79,14 @@ export default function ParbondeskLogin() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="block text-xs uppercase tracking-wider text-brand-black font-sans font-medium mb-1.5">
-              Access Password
+              {at('login_password_label')}
             </label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder={at('login_password_placeholder')}
               autoFocus
               className="w-full px-3.5 py-2.5 bg-[#FAF8F5] border border-brand-border text-sm text-brand-black focus:outline-none focus:border-brand-crimson transition-colors"
             />
@@ -97,18 +97,17 @@ export default function ParbondeskLogin() {
             disabled={isLoading}
             className="w-full py-3 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-70 text-white border border-brand-crimson text-xs uppercase tracking-widest font-sans font-medium transition-all duration-200"
           >
-            {isLoading ? 'Verifying...' : 'Enter Console'}
+            {isLoading ? at('login_verifying') : at('login_submit')}
           </button>
         </form>
 
         <p className="mt-6 text-center text-[11px] text-brand-stone font-sans">
-          Default: <code className="bg-[#FAF8F5] px-1.5 py-0.5 border border-brand-border">parbon2026</code>
-          &nbsp;(set <code>ADMIN_PASSWORD</code> in Vercel env)
+          {at('login_restricted')} &bull; <code className="bg-[#FAF8F5] px-1.5 py-0.5 border border-brand-border">parbon2026</code>
         </p>
       </div>
 
       <p className="mt-8 text-center text-[11px] text-brand-stone font-sans">
-        Encrypted session &bull; Tero Parbaan &copy; {new Date().getFullYear()}
+        {at('login_footer_note')} &copy; {new Date().getFullYear()}
       </p>
     </div>
   );
