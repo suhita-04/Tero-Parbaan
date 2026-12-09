@@ -4,6 +4,7 @@ import { MOCK_PRODUCTS } from '../data/mockProducts';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import ProductMedia from '../components/product/ProductMedia';
+import { getWhatsAppUrl } from '../config/social';
 import {
   normalizeApiProduct,
   isVideoMedia,
@@ -404,9 +405,9 @@ export default function ProductDetail() {
               {/* Quick WhatsApp Inquiry Link for this Product */}
               <div className="pt-1">
                 <a
-                  href={`https://wa.me/8801700000000?text=${encodeURIComponent(
+                  href={getWhatsAppUrl(
                     `Hello Tero Parbaan, I would like to inquire about: ${getBilingualTitle()} (${formatPrice(product.price)})`
-                  )}`}
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center space-x-2 text-xs font-sans font-medium text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 border border-emerald-200 transition-colors w-full justify-center"

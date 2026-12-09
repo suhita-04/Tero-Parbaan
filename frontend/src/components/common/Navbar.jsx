@@ -4,6 +4,7 @@ import { useCart } from '../../context/CartContext';
 import { useLanguage, toBengaliNumerals } from '../../context/LanguageContext';
 import CustomerAuthModal from '../auth/CustomerAuthModal';
 import { translateCategoryLabel, translateSubcategoryLabel } from '../../utils/products';
+import { FACEBOOK_URL, INSTAGRAM_URL } from '../../config/social';
 
 const DEFAULT_CATEGORIES = ['Saree', 'Blouse', 'Kurti', 'Stole'];
 const DEFAULT_SAREE_SUBS = ['Shuti', 'Handloom', 'Muslin', 'Silk'];
@@ -240,7 +241,7 @@ export default function Navbar() {
           <div className="flex items-center space-x-3 text-[#FAF8F5]/80">
             {/* Instagram Link */}
             <a
-              href="#" /* Replace with real Instagram URL, e.g. https://instagram.com/tero_parbon3 */
+              href={INSTAGRAM_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram Profile"
@@ -254,7 +255,7 @@ export default function Navbar() {
 
             {/* Facebook Link */}
             <a
-              href="#" /* Replace with real Facebook URL, e.g. https://facebook.com/teroparbon */
+              href={FACEBOOK_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook Page"

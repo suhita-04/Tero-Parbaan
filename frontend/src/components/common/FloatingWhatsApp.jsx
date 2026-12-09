@@ -1,10 +1,11 @@
 import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
+import { getWhatsAppUrl } from '../../config/social';
 
 export default function FloatingWhatsApp() {
   const { t } = useLanguage();
 
-  const defaultMessage = encodeURIComponent(
+  const whatsappHref = getWhatsAppUrl(
     'Hello Tero Parbaan, I would like to inquire about your Dhaka boutique collection.'
   );
 
@@ -17,7 +18,7 @@ export default function FloatingWhatsApp() {
 
       {/* Floating WhatsApp Action Button */}
       <a
-        href={`https://wa.me/8801700000000?text=${defaultMessage}`}
+        href={whatsappHref}
         target="_blank"
         rel="noopener noreferrer"
         className="w-13 h-13 sm:w-14 sm:h-14 bg-[#25D366] text-white rounded-full flex items-center justify-center p-3.5 shadow-lg whatsapp-pulse hover:bg-[#20ba59] transition-all"

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import { INSTAGRAM_URL } from '../config/social';
 
 // =========================================================================
 // FOUNDER EDITORIAL IMAGES (Easily swappable with local paths later)
@@ -92,12 +93,12 @@ export default function Founder() {
                 <p className="text-[11px] text-brand-stone font-sans leading-relaxed">
                   Join our engaged circle of 45,000+ handloom patrons on Instagram at{' '}
                   <a
-                    href="https://instagram.com/tero_parbon3"
+                    href={INSTAGRAM_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-brand-crimson font-medium underline underline-offset-2"
                   >
-                    @tero_parbon3
+                    @tero__parbon
                   </a>
                 </p>
               </div>
