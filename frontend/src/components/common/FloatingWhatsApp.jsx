@@ -10,7 +10,7 @@ export default function FloatingWhatsApp() {
   );
 
   return (
-    <aside className="fixed bottom-6 right-6 z-40 group flex items-center" aria-label="Customer Support">
+    <aside className="fixed bottom-6 right-6 z-40 group flex items-center pointer-events-none" aria-label="Customer Support">
       {/* Tooltip on hover */}
       <span className="hidden sm:inline-block mr-3 px-3 py-1.5 bg-brand-black text-white text-[11px] font-sans font-medium uppercase tracking-wider rounded-sm shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap">
         {t('whatsapp_inquire')}
@@ -21,7 +21,7 @@ export default function FloatingWhatsApp() {
         href={whatsappHref}
         target="_blank"
         rel="noopener noreferrer"
-        className="w-13 h-13 sm:w-14 sm:h-14 bg-[#25D366] text-white rounded-full flex items-center justify-center p-3.5 shadow-lg whatsapp-pulse hover:bg-[#20ba59] transition-all"
+        className="pointer-events-auto w-13 h-13 sm:w-14 sm:h-14 bg-[#25D366] text-white rounded-full flex items-center justify-center p-3.5 shadow-lg whatsapp-pulse hover:bg-[#20ba59] transition-all"
         aria-label="Direct WhatsApp Inquiry with Dhaka Atelier"
         title={t('whatsapp_tooltip')}
       >

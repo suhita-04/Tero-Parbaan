@@ -1,7 +1,7 @@
 // Centralized social media & WhatsApp configuration for Tero Parbaan.
 // Update WHATSAPP_NUMBER in this single file to sync all WhatsApp chat links across the storefront.
 
-export const FACEBOOK_URL = 'https://www.facebook.com/share/1Gz5UqGfuN/';
+export const FACEBOOK_URL = 'https://www.facebook.com/share/1A26hsMPEP/';
 
 export const INSTAGRAM_URL =
   'https://www.instagram.com/tero__parbon?hvrq=MWlienRkcHY0Nmh0ZQ==';

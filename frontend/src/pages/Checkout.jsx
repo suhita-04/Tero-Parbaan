@@ -56,15 +56,27 @@ export default function Checkout() {
     const orderPayload = {
       customer_name: formData.fullName,
       phone: formData.phone,
+      mobile: formData.phone,
       address: `${formData.address} (${formData.cityZone === 'dhaka' ? 'Inside Dhaka' : 'Nationwide'})`,
-      items: activeItems.map(item => ({
-        title_en: (typeof item.title === 'string' ? item.title : item.title?.en) || 'Item',
-        title_bn: item.title?.bn || '',
-        price: item.price,
-        quantity: item.quantity || 1,
-        size: item.size || '',
-      })),
+      payment_method: formData.paymentMethod,
+      delivery_charge: deliveryFee,
+      subtotal,
+      items: activeItems.map(item => {
+        const nameEn = (typeof item.title === 'string' ? item.title : item.title?.en) || 'Item';
+        const nameBn = item.title?.bn || '';
+        return {
+          name: nameBn && nameBn !== nameEn ? `${nameEn} (${nameBn})` : nameEn,
+          title_en: nameEn,
+          title_bn: nameBn,
+          category: item.category || '',
+          subcategory: item.subcategory || '',
+          price: Number(item.price) || 0,
+          quantity: item.quantity || 1,
+          size: item.size || '',
+        };
+      }),
       total: grandTotal,
+      total_amount: grandTotal,
     };
 
     // Fire-and-forget POST to /api/orders (non-blocking — we show success regardless)

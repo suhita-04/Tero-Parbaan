@@ -781,8 +781,8 @@ export default function Navbar() {
               href={FACEBOOK_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Facebook Page"
-              className="hover:text-[#C5A059] transition-colors p-0.5"
+              aria-label="Facebook"
+              className="relative z-10 pointer-events-auto hover:text-[#C5A059] transition-colors p-0.5"
               title="Facebook"
             >
               <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
