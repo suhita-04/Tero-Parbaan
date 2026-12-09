@@ -47,16 +47,16 @@ export default function Hero() {
         </div>
 
         {/* ===================================================================
-            2. PASTEL-IVORY FROSTED GRADIENT OVERLAY
+            2. LIGHT TRANSLUCENT TINT OVERLAY (Crisp Collage Visibility)
             =================================================================== */}
-        <div className="absolute inset-0 bg-[#FAF8F5]/55 backdrop-blur-[1.5px] bg-gradient-to-b from-[#FAF8F5]/65 via-[#FAF8F5]/50 to-[#FAF8F5]/70 z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-[#FAF7F2]/25 backdrop-blur-none z-10 pointer-events-none" />
       </div>
 
       {/* =====================================================================
-          3. CENTERED EDITORIAL OVERLAY WITH GLASSMORPHISM
+          3. CENTERED EDITORIAL OVERLAY WITH HIGH-CONTRAST CARD
           ===================================================================== */}
       <div className="relative z-20 w-full h-full flex items-center justify-center px-4 sm:px-6 py-6 sm:py-10">
-        <div className="max-w-2xl w-full bg-white/85 sm:bg-white/90 backdrop-blur-md p-6 sm:p-9 md:p-11 border border-brand-gold/40 shadow-gallery relative text-center">
+        <div className="max-w-2xl w-full bg-white/95 backdrop-blur-md p-6 sm:p-9 md:p-11 border border-brand-gold/40 shadow-gallery relative text-center">
           
           {/* Subtle Geometric Antique Gold Hairline Inset */}
           <div className="absolute inset-1.5 sm:inset-2.5 border border-brand-gold/30 pointer-events-none" />
