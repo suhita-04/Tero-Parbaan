@@ -109,5 +109,20 @@ export async function ensureTables() {
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS customer_reviews (
+      id             SERIAL PRIMARY KEY,
+      review_type    VARCHAR(20) NOT NULL DEFAULT 'website',
+      customer_name  VARCHAR(150) NOT NULL,
+      comment        TEXT DEFAULT '',
+      rating         INTEGER DEFAULT 5,
+      platform       VARCHAR(50) DEFAULT '',
+      screenshot_url TEXT DEFAULT '',
+      is_highlighted BOOLEAN DEFAULT FALSE,
+      is_hidden      BOOLEAN DEFAULT FALSE,
+      created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+
   _tablesReady = true;
 }

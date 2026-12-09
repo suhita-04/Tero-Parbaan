@@ -813,6 +813,23 @@ export default function ParbondeskDashboard() {
   const [discountMsg, setDiscountMsg] = useState('');
   const [discountErr, setDiscountErr] = useState('');
 
+  // Customer Reviews state
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewsErr, setReviewsErr] = useState('');
+  const [reviewActionId, setReviewActionId] = useState(null);
+
+  // Social Media Review Upload state
+  const [socialCustomerName, setSocialCustomerName] = useState('');
+  const [socialPlatform, setSocialPlatform] = useState('WhatsApp');
+  const [socialScreenshotUrl, setSocialScreenshotUrl] = useState('');
+  const [socialUploading, setSocialUploading] = useState(false);
+  const [socialUploadProgress, setSocialUploadProgress] = useState(0);
+  const [socialPosting, setSocialPosting] = useState(false);
+  const [socialMsg, setSocialMsg] = useState('');
+  const [socialErr, setSocialErr] = useState('');
+  const socialFileInputRef = useRef(null);
+
   const { adminToken, clearAdminToken } = useAdminAuth();
   const token = adminToken;
   const authHeader = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
@@ -1165,6 +1182,154 @@ export default function ParbondeskDashboard() {
     fetchOrders();
   }, [fetchOrders]);
 
+  // ── Reviews API ──
+  const fetchReviews = useCallback(async () => {
+    setReviewsLoading(true);
+    setReviewsErr('');
+    try {
+      const res = await fetch('/api/reviews?admin=true', { headers: authHeader });
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.reviews)) {
+        setReviews(data.reviews);
+      } else {
+        setReviewsErr(data.error || 'Failed to load reviews');
+      }
+    } catch {
+      setReviewsErr('Network error loading reviews');
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchReviews();
+  }, [fetchReviews]);
+
+  const handleToggleReviewFlag = async (review, field) => {
+    setReviewActionId(review.id);
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          id: review.id,
+          [field]: !review[field],
+        }),
+      });
+      const data = await res.json();
+      if (data.ok && data.review) {
+        setReviews(prev =>
+          prev.map(r => (r.id === review.id ? data.review : r))
+        );
+      } else {
+        alert(data.error || 'Failed to update review');
+      }
+    } catch {
+      alert('Network error updating review');
+    } finally {
+      setReviewActionId(null);
+    }
+  };
+
+  const handleDeleteReview = async (review) => {
+    if (!window.confirm(`Delete review by "${review.customer_name}"? This cannot be undone.`)) return;
+    setReviewActionId(review.id);
+    try {
+      const res = await fetch(`/api/reviews?id=${review.id}`, {
+        method: 'DELETE',
+        headers: authHeader,
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setReviews(prev => prev.filter(r => r.id !== review.id));
+      } else {
+        alert(data.error || 'Failed to delete review');
+      }
+    } catch {
+      alert('Network error deleting review');
+    } finally {
+      setReviewActionId(null);
+    }
+  };
+
+  const handleSocialScreenshotUpload = async (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setSocialErr('Please select an image screenshot file.');
+      return;
+    }
+    setSocialErr('');
+    setSocialMsg('');
+    setSocialUploading(true);
+    setSocialUploadProgress(0);
+    try {
+      const { secure_url } = await uploadToCloudinary(file, setSocialUploadProgress);
+      setSocialScreenshotUrl(secure_url);
+    } catch (err) {
+      setSocialErr(err.message || 'Screenshot upload failed');
+    } finally {
+      setSocialUploading(false);
+    }
+  };
+
+  const handlePostSocialReview = async (e) => {
+    e.preventDefault();
+    const cleanName = socialCustomerName.trim();
+    if (!cleanName || !socialScreenshotUrl) {
+      setSocialErr('Customer name and uploaded screenshot are required.');
+      return;
+    }
+    setSocialPosting(true);
+    setSocialErr('');
+    setSocialMsg('');
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: authHeader,
+        body: JSON.stringify({
+          review_type: 'social',
+          customer_name: cleanName,
+          platform: socialPlatform,
+          screenshot_url: socialScreenshotUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.review) {
+        throw new Error(data.error || 'Failed to post social review');
+      }
+      setReviews(prev => [data.review, ...prev]);
+      setSocialCustomerName('');
+      setSocialPlatform('WhatsApp');
+      setSocialScreenshotUrl('');
+      setSocialMsg(`Published ${data.review.platform} review for "${data.review.customer_name}".`);
+    } catch (err) {
+      setSocialErr(err.message || 'Network error posting review');
+    } finally {
+      setSocialPosting(false);
+    }
+  };
+
+  const websiteReviewsList = useMemo(
+    () =>
+      reviews
+        .filter(r => r.review_type === 'website')
+        .sort((a, b) => {
+          if (Boolean(a.is_highlighted) !== Boolean(b.is_highlighted)) {
+            return a.is_highlighted ? -1 : 1;
+          }
+          return new Date(b.created_at) - new Date(a.created_at);
+        }),
+    [reviews]
+  );
+
+  const socialReviewsList = useMemo(
+    () =>
+      reviews
+        .filter(r => r.review_type === 'social')
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
+    [reviews]
+  );
+
   // Trigger window.print() after PrintOrderMemo mounts in the DOM
   useEffect(() => {
     if (!printOrder) return;
@@ -1323,6 +1488,7 @@ export default function ParbondeskDashboard() {
             {[
               { id: 'products', label: '📦 Products' },
               { id: 'orders', label: `📋 Orders (${orders.length})` },
+              { id: 'reviews', label: `💬 Reviews (${reviews.length})` },
               { id: 'settings', label: '⚙️ Settings' },
             ].map(tab => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
@@ -1911,6 +2077,358 @@ export default function ParbondeskDashboard() {
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ─── REVIEWS TAB ─── */}
+          {activeTab === 'reviews' && (
+            <div className="space-y-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl text-brand-black">Customer Reviews &amp; Social Screenshots</h2>
+                  <p className="text-xs text-brand-stone font-sans mt-0.5">
+                    Moderate website reviews and publish WhatsApp, Facebook, or Instagram screenshots
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchReviews}
+                  className="px-4 py-2 border border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black text-xs uppercase tracking-wider font-sans transition-colors"
+                >
+                  ↻ Refresh
+                </button>
+              </div>
+
+              {reviewsErr && (
+                <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs font-sans">
+                  {reviewsErr}
+                </div>
+              )}
+
+              {/* Section A — Website Customer Reviews Control */}
+              <section className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-brand-border pb-3">
+                  <div>
+                    <h3 className="font-serif text-lg text-brand-black">
+                      কাস্টমার রিভিউ কন্ট্রোল &bull; Website Reviews ({websiteReviewsList.length})
+                    </h3>
+                    <p className="text-[11px] text-brand-stone font-sans">
+                      Highlight featured reviews to pin them first, hide unwanted reviews, or delete permanently
+                    </p>
+                  </div>
+                </div>
+
+                {reviewsLoading ? (
+                  <div className="text-center py-10 text-brand-stone font-sans text-sm">Loading reviews...</div>
+                ) : websiteReviewsList.length === 0 ? (
+                  <div className="text-center py-10 text-brand-stone font-sans text-xs italic">
+                    No website customer reviews submitted yet.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {websiteReviewsList.map(rev => {
+                      const busy = reviewActionId === rev.id;
+                      const safeRating = Math.min(5, Math.max(1, Number(rev.rating) || 5));
+                      return (
+                        <div
+                          key={rev.id}
+                          className={`p-4 border transition-colors ${
+                            rev.is_hidden
+                              ? 'bg-stone-50 border-stone-200 opacity-75'
+                              : rev.is_highlighted
+                                ? 'bg-[#FAF8F5] border-brand-gold'
+                                : 'bg-white border-brand-border'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1.5 flex-1 min-w-[220px]">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-serif text-base font-medium text-brand-black">
+                                  {rev.customer_name}
+                                </span>
+                                <span className="text-brand-gold text-xs">
+                                  {'★'.repeat(safeRating)}{'☆'.repeat(5 - safeRating)}
+                                </span>
+                                {rev.is_highlighted && (
+                                  <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider bg-brand-red-light text-brand-crimson border border-brand-gold/50 font-sans font-semibold">
+                                    Highlighted
+                                  </span>
+                                )}
+                                {rev.is_hidden && (
+                                  <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider bg-stone-200 text-stone-700 font-sans font-semibold">
+                                    Hidden
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-brand-black font-sans leading-relaxed">
+                                &ldquo;{rev.comment}&rdquo;
+                              </p>
+                              <p className="text-[10px] text-brand-stone font-sans">
+                                {new Date(rev.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleToggleReviewFlag(rev, 'is_highlighted')}
+                                className={`px-3 py-1.5 text-[10px] uppercase tracking-wider font-sans font-medium border transition-colors disabled:opacity-60 ${
+                                  rev.is_highlighted
+                                    ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                                    : 'bg-white border-brand-border text-brand-black hover:border-brand-gold'
+                                }`}
+                              >
+                                {rev.is_highlighted ? 'Unhighlight' : 'Highlight'}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleToggleReviewFlag(rev, 'is_hidden')}
+                                className={`px-3 py-1.5 text-[10px] uppercase tracking-wider font-sans font-medium border transition-colors disabled:opacity-60 ${
+                                  rev.is_hidden
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                    : 'bg-white border-brand-border text-brand-stone hover:text-brand-black hover:border-brand-black'
+                                }`}
+                              >
+                                {rev.is_hidden ? 'Show' : 'Hide'}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleDeleteReview(rev)}
+                                className="px-3 py-1.5 text-[10px] uppercase tracking-wider font-sans font-medium border border-brand-red/30 text-brand-red-hover hover:bg-brand-red-light hover:border-brand-red transition-colors disabled:opacity-60"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Section B — Post Social Media Review */}
+              <section className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="border-b border-brand-border pb-3">
+                  <h3 className="font-serif text-lg text-brand-black">
+                    সোশ্যাল মিডিয়া রিভিউ পোস্ট করুন &bull; Post Social Media Screenshot
+                  </h3>
+                  <p className="text-[11px] text-brand-stone font-sans">
+                    Upload customer chat or comment screenshots from WhatsApp, Facebook, or Instagram
+                  </p>
+                </div>
+
+                {socialErr && (
+                  <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs font-sans">
+                    {socialErr}
+                  </div>
+                )}
+                {socialMsg && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-sans">
+                    {socialMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handlePostSocialReview} className="space-y-4 font-sans text-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                        কাস্টমারের নাম / Customer Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={socialCustomerName}
+                        onChange={(e) => setSocialCustomerName(e.target.value)}
+                        placeholder="e.g. Dr. Farhana Chowdhury"
+                        className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                        কোথাকার রিভিউ / Platform *
+                      </label>
+                      <select
+                        value={socialPlatform}
+                        onChange={(e) => setSocialPlatform(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                      >
+                        <option value="WhatsApp">WhatsApp</option>
+                        <option value="Facebook">Facebook</option>
+                        <option value="Instagram">Instagram</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Screenshot Upload via Cloudinary */}
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                      Screenshot Image *
+                    </label>
+                    <input
+                      ref={socialFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleSocialScreenshotUpload(file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+
+                    {!socialScreenshotUrl || socialUploading ? (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => !socialUploading && socialFileInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                          if ((e.key === 'Enter' || e.key === ' ') && !socialUploading) {
+                            e.preventDefault();
+                            socialFileInputRef.current?.click();
+                          }
+                        }}
+                        className="border-2 border-dashed border-brand-border bg-[#FAF8F5] hover:border-brand-crimson/60 rounded-sm p-5 text-center cursor-pointer transition-colors"
+                      >
+                        {socialUploading ? (
+                          <div className="space-y-2 max-w-xs mx-auto">
+                            <div className="flex items-center justify-center gap-2 text-xs font-medium text-brand-crimson">
+                              <span className="w-3.5 h-3.5 border-2 border-brand-crimson border-t-transparent rounded-full animate-spin" />
+                              <span>Uploading screenshot... {socialUploadProgress}%</span>
+                            </div>
+                            <div className="w-full h-1.5 bg-brand-border rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-brand-crimson transition-all duration-150"
+                                style={{ width: `${socialUploadProgress}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-brand-black font-medium">
+                            Click to upload screenshot from device gallery / computer
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-[#FAF8F5] border border-brand-border p-3 flex items-center gap-4">
+                        <img
+                          src={socialScreenshotUrl}
+                          alt="Screenshot preview"
+                          className="w-20 h-24 object-contain bg-white border border-brand-border flex-shrink-0"
+                        />
+                        <div className="space-y-2">
+                          <span className="inline-block px-2 py-0.5 text-[10px] uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-semibold">
+                            Screenshot Ready
+                          </span>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => socialFileInputRef.current?.click()}
+                              className="px-3 py-1 border border-brand-border bg-white text-brand-black hover:border-brand-crimson text-[10px] uppercase tracking-wider"
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSocialScreenshotUrl('')}
+                              className="px-3 py-1 border border-brand-red/30 bg-white text-brand-red-hover hover:bg-brand-red-light text-[10px] uppercase tracking-wider"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={socialPosting || socialUploading || !socialScreenshotUrl}
+                      className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-50 text-white text-xs uppercase tracking-wider font-medium transition-colors"
+                    >
+                      {socialPosting ? 'Posting...' : 'ওকে — Post Social Review'}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Existing Social Media Reviews List */}
+                <div className="border-t border-brand-border pt-5 space-y-3">
+                  <h4 className="text-xs uppercase tracking-wider font-semibold text-brand-black">
+                    Published Social Media Screenshots ({socialReviewsList.length})
+                  </h4>
+
+                  {socialReviewsList.length === 0 ? (
+                    <p className="text-xs text-brand-stone italic">
+                      No social media screenshots posted yet.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {socialReviewsList.map((rev) => {
+                        const busy = reviewActionId === rev.id;
+                        return (
+                          <div
+                            key={rev.id}
+                            className={`p-3 border flex items-center justify-between gap-3 ${
+                              rev.is_hidden
+                                ? 'bg-stone-50 border-stone-200 opacity-75'
+                                : 'bg-[#FAF8F5]/60 border-brand-border'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={rev.screenshot_url}
+                                alt={rev.customer_name}
+                                className="w-12 h-14 object-cover border border-brand-border bg-white flex-shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-brand-black truncate">
+                                  {rev.customer_name}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-1">
+                                  <span className="px-2 py-0.5 text-[9px] uppercase tracking-wider bg-white border border-brand-border text-brand-black font-semibold">
+                                    {rev.platform}
+                                  </span>
+                                  {rev.is_hidden && (
+                                    <span className="px-1.5 py-0.5 text-[9px] uppercase bg-stone-200 text-stone-700 font-semibold">
+                                      Hidden
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleToggleReviewFlag(rev, 'is_hidden')}
+                                className="px-2.5 py-1 border border-brand-border bg-white text-brand-stone hover:text-brand-black hover:border-brand-black text-[10px] uppercase tracking-wider transition-colors disabled:opacity-60"
+                              >
+                                {rev.is_hidden ? 'Show' : 'Hide'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleDeleteReview(rev)}
+                                className="px-2.5 py-1 border border-brand-red/30 bg-white text-brand-red-hover hover:bg-brand-red-light text-[10px] uppercase tracking-wider transition-colors disabled:opacity-60"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
             </div>
           )}
         </main>
