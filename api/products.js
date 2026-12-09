@@ -144,8 +144,9 @@ export default async function handler(req, res) {
       return res.status(201).json({ ok: true, product: normalizeDbProductRow(product) });
     }
 
-    // PUT — update product
+    // PUT — update product (supports both full product updates and partial discount_price / stock updates)
     if (req.method === 'PUT') {
+      const body = req.body || {};
       const {
         id,
         title_en,
@@ -161,36 +162,59 @@ export default async function handler(req, res) {
         media_items,
         media_urls,
         in_stock,
-      } = req.body || {};
+      } = body;
       if (!id) return res.status(400).json({ ok: false, error: 'id is required' });
-      const { mediaUrls, imageUrl, mediaType } = normalizeMediaPayload(
-        media_items,
-        media_urls,
-        image_url,
-        media_type
-      );
-      const normalizedDiscountPrice =
-        discount_price !== undefined && discount_price !== null && discount_price !== '' && Number(discount_price) > 0
-          ? Number(discount_price)
-          : null;
+
+      const [existing] = await sql`SELECT * FROM products WHERE id = ${Number(id)}`;
+      if (!existing) return res.status(404).json({ ok: false, error: 'Product not found' });
+
+      const hasMediaUpdate =
+        'media_items' in body ||
+        'media_urls' in body ||
+        'image_url' in body ||
+        'media_type' in body;
+
+      const mediaResolved = hasMediaUpdate
+        ? normalizeMediaPayload(media_items, media_urls, image_url, media_type)
+        : normalizeMediaPayload(null, existing.media_urls, existing.image_url, existing.media_type);
+
+      const nextTitleEn = title_en !== undefined ? title_en : existing.title_en;
+      const nextTitleBn = title_bn !== undefined ? (title_bn || null) : existing.title_bn;
+      const nextCategory = category !== undefined ? category : existing.category;
+      const nextSubcategory = subcategory !== undefined ? (subcategory || null) : existing.subcategory;
+      const nextPrice = price !== undefined ? Number(price) : Number(existing.price);
+      const nextFabric = fabric !== undefined ? (fabric || null) : existing.fabric;
+      const nextDescription = description !== undefined ? (description || null) : existing.description;
+      const nextInStock = in_stock !== undefined ? (in_stock !== false) : existing.in_stock;
+
+      let nextDiscountPrice = existing.discount_price ?? null;
+      if ('discount_price' in body) {
+        nextDiscountPrice =
+          discount_price !== undefined &&
+          discount_price !== null &&
+          discount_price !== '' &&
+          Number(discount_price) > 0
+            ? Number(discount_price)
+            : null;
+      }
+
       const [product] = await sql`
         UPDATE products SET
-          title_en = ${title_en},
-          title_bn = ${title_bn || null},
-          category = ${category},
-          subcategory = ${subcategory || null},
-          price = ${Number(price)},
-          discount_price = ${normalizedDiscountPrice},
-          fabric = ${fabric || null},
-          description = ${description || null},
-          image_url = ${imageUrl},
-          media_type = ${mediaType},
-          media_urls = ${JSON.stringify(mediaUrls)}::jsonb,
-          in_stock = ${in_stock !== false}
+          title_en = ${nextTitleEn},
+          title_bn = ${nextTitleBn},
+          category = ${nextCategory},
+          subcategory = ${nextSubcategory},
+          price = ${nextPrice},
+          discount_price = ${nextDiscountPrice},
+          fabric = ${nextFabric},
+          description = ${nextDescription},
+          image_url = ${mediaResolved.imageUrl},
+          media_type = ${mediaResolved.mediaType},
+          media_urls = ${JSON.stringify(mediaResolved.mediaUrls)}::jsonb,
+          in_stock = ${nextInStock}
         WHERE id = ${Number(id)}
         RETURNING *
       `;
-      if (!product) return res.status(404).json({ ok: false, error: 'Product not found' });
       return res.status(200).json({ ok: true, product: normalizeDbProductRow(product) });
     }
 

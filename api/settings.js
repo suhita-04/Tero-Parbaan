@@ -1,17 +1,4 @@
-import { getDb, ensureTables } from './_db.js';
-
-function verifyAdmin(req) {
-  const auth = req.headers['authorization'] || '';
-  const token = auth.replace('Bearer ', '').trim();
-  if (!token) return false;
-  try {
-    const decoded = Buffer.from(token, 'base64').toString('utf-8');
-    const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'parbon2026';
-    return decoded.startsWith('parbondesk:') && decoded.endsWith(`:${ADMIN_PASSWORD}`);
-  } catch {
-    return false;
-  }
-}
+import { getDb, ensureTables, verifyAdmin } from './_db.js';
 
 const DEFAULT_SETTINGS = {
   id: 1,
@@ -48,23 +35,19 @@ export default async function handler(req, res) {
       const {
         dhaka_delivery,
         outside_dhaka_delivery,
-        notice_text,
-        notice_active,
       } = req.body || {};
 
       const dhakaFee = Math.max(0, Number(dhaka_delivery ?? DEFAULT_SETTINGS.dhaka_delivery) || 0);
       const outsideFee = Math.max(0, Number(outside_dhaka_delivery ?? DEFAULT_SETTINGS.outside_dhaka_delivery) || 0);
-      const noticeText = typeof notice_text === 'string' ? notice_text.trim() : '';
-      const noticeActive = Boolean(notice_active);
 
       const [settings] = await sql`
         INSERT INTO store_settings (id, dhaka_delivery, outside_dhaka_delivery, notice_text, notice_active)
-        VALUES (1, ${dhakaFee}, ${outsideFee}, ${noticeText}, ${noticeActive})
+        VALUES (1, ${dhakaFee}, ${outsideFee}, '', false)
         ON CONFLICT (id) DO UPDATE SET
           dhaka_delivery = EXCLUDED.dhaka_delivery,
           outside_dhaka_delivery = EXCLUDED.outside_dhaka_delivery,
-          notice_text = EXCLUDED.notice_text,
-          notice_active = EXCLUDED.notice_active
+          notice_text = '',
+          notice_active = false
         RETURNING *
       `;
 

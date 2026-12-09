@@ -65,7 +65,9 @@ export default function ProductCard({ product }) {
           </span>
         ) : discounted ? (
           <span className="absolute top-3 right-3 bg-brand-crimson text-white text-[9px] uppercase tracking-[0.18em] px-2.5 py-0.5 font-sans font-semibold">
-            {language === 'bn' ? 'অফার' : 'Offer'}
+            {language === 'bn'
+              ? `ছাড় ${formatPrice(product.price - effectivePrice)}`
+              : `SAVE ${formatPrice(product.price - effectivePrice)}`}
           </span>
         ) : isVideoMedia(product) ? (
           <span className="absolute top-3 right-3 bg-brand-black/75 text-white text-[8.5px] uppercase tracking-[0.16em] px-2 py-0.5 font-sans">

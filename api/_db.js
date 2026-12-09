@@ -91,6 +91,12 @@ export async function ensureTables() {
   `;
 
   await sql`
+    UPDATE store_settings
+    SET notice_active = false, notice_text = ''
+    WHERE notice_active = true
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS orders (
       id            SERIAL PRIMARY KEY,
       customer_name TEXT NOT NULL,

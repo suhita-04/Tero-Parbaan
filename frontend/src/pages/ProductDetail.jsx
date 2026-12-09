@@ -256,6 +256,11 @@ export default function ProductDetail() {
                     <p className="font-sans text-base sm:text-lg text-brand-stone line-through">
                       {formatPrice(product.price)}
                     </p>
+                    <span className="bg-brand-crimson text-white text-[10px] uppercase tracking-wider px-2 py-0.5 font-sans font-semibold">
+                      {language === 'bn'
+                        ? `ছাড় ${formatPrice(product.price - effectivePrice)}`
+                        : `SAVE ${formatPrice(product.price - effectivePrice)}`}
+                    </span>
                   </>
                 ) : (
                   <p className="font-sans text-2xl sm:text-3xl text-brand-crimson font-bold">

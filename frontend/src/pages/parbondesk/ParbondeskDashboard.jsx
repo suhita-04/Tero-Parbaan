@@ -798,13 +798,20 @@ export default function ParbondeskDashboard() {
   const [settingsForm, setSettingsForm] = useState({
     dhaka_delivery: 80,
     outside_dhaka_delivery: 150,
-    notice_text: '',
-    notice_active: false,
   });
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsErr, setSettingsErr] = useState('');
+
+  // Product-Wise Discount Offer state
+  const [discountProductId, setDiscountProductId] = useState('');
+  const [discountType, setDiscountType] = useState('fixed'); // 'fixed' | 'percent'
+  const [discountValue, setDiscountValue] = useState('');
+  const [discountSaving, setDiscountSaving] = useState(false);
+  const [discountRemovingId, setDiscountRemovingId] = useState(null);
+  const [discountMsg, setDiscountMsg] = useState('');
+  const [discountErr, setDiscountErr] = useState('');
 
   const { adminToken, clearAdminToken } = useAdminAuth();
   const token = adminToken;
@@ -941,10 +948,13 @@ export default function ParbondeskDashboard() {
         const next = {
           dhaka_delivery: Number(data.settings.dhaka_delivery ?? 80),
           outside_dhaka_delivery: Number(data.settings.outside_dhaka_delivery ?? 150),
-          notice_text: data.settings.notice_text || '',
-          notice_active: Boolean(data.settings.notice_active),
+          notice_text: '',
+          notice_active: false,
         };
-        setSettingsForm(next);
+        setSettingsForm({
+          dhaka_delivery: next.dhaka_delivery,
+          outside_dhaka_delivery: next.outside_dhaka_delivery,
+        });
         setStoreSettings(next);
       } else {
         setSettingsErr(data.error || 'Failed to load settings');
@@ -972,8 +982,6 @@ export default function ParbondeskDashboard() {
         body: JSON.stringify({
           dhaka_delivery: Number(settingsForm.dhaka_delivery || 0),
           outside_dhaka_delivery: Number(settingsForm.outside_dhaka_delivery || 0),
-          notice_text: settingsForm.notice_text,
-          notice_active: Boolean(settingsForm.notice_active),
         }),
       });
       const data = await res.json();
@@ -981,12 +989,15 @@ export default function ParbondeskDashboard() {
         const next = {
           dhaka_delivery: Number(data.settings.dhaka_delivery),
           outside_dhaka_delivery: Number(data.settings.outside_dhaka_delivery),
-          notice_text: data.settings.notice_text || '',
-          notice_active: Boolean(data.settings.notice_active),
+          notice_text: '',
+          notice_active: false,
         };
-        setSettingsForm(next);
+        setSettingsForm({
+          dhaka_delivery: next.dhaka_delivery,
+          outside_dhaka_delivery: next.outside_dhaka_delivery,
+        });
         setStoreSettings(next);
-        setSettingsMsg('Store settings saved and published live.');
+        setSettingsMsg('Delivery charges saved and published live.');
       } else {
         setSettingsErr(data.error || 'Failed to save settings');
       }
@@ -994,6 +1005,142 @@ export default function ParbondeskDashboard() {
       setSettingsErr('Network error saving settings');
     } finally {
       setSettingsSaving(false);
+    }
+  };
+
+  // ── Product-Wise Discount Offer Helpers ──
+  const discountPreview = useMemo(() => {
+    const selectedProduct = products.find(p => String(p.id) === String(discountProductId));
+    if (!selectedProduct) return null;
+
+    const regularPrice = Number(selectedProduct.price || 0);
+    const val = Number(discountValue);
+    const hasValue = discountValue !== '' && !Number.isNaN(val);
+
+    if (!hasValue) {
+      return { selectedProduct, regularPrice, offerPrice: null, savings: 0, valid: false, error: '' };
+    }
+
+    if (val <= 0) {
+      return {
+        selectedProduct,
+        regularPrice,
+        offerPrice: null,
+        savings: 0,
+        valid: false,
+        error: 'Discount value must be greater than 0.',
+      };
+    }
+
+    if (discountType === 'percent' && val >= 100) {
+      return {
+        selectedProduct,
+        regularPrice,
+        offerPrice: null,
+        savings: 0,
+        valid: false,
+        error: 'Percentage discount must be less than 100%.',
+      };
+    }
+
+    const offerPrice =
+      discountType === 'fixed'
+        ? Math.round(regularPrice - val)
+        : Math.round(regularPrice * (1 - val / 100));
+    const savings = regularPrice - offerPrice;
+
+    if (offerPrice <= 0 || offerPrice >= regularPrice) {
+      return {
+        selectedProduct,
+        regularPrice,
+        offerPrice,
+        savings,
+        valid: false,
+        error: 'Offer price must be greater than ৳0 and lower than the regular price.',
+      };
+    }
+
+    return {
+      selectedProduct,
+      regularPrice,
+      offerPrice,
+      savings,
+      valid: true,
+      error: '',
+    };
+  }, [products, discountProductId, discountType, discountValue]);
+
+  const activeDiscountProducts = useMemo(
+    () =>
+      products.filter(
+        p =>
+          p.discount_price !== null &&
+          p.discount_price !== undefined &&
+          Number(p.discount_price) > 0 &&
+          Number(p.discount_price) < Number(p.price)
+      ),
+    [products]
+  );
+
+  const handleApplyDiscount = async (e) => {
+    e.preventDefault();
+    if (!discountPreview || !discountPreview.valid) return;
+
+    setDiscountSaving(true);
+    setDiscountMsg('');
+    setDiscountErr('');
+    try {
+      const target = discountPreview.selectedProduct;
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          id: target.id,
+          discount_price: discountPreview.offerPrice,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.product) {
+        throw new Error(data.error || 'Failed to apply discount offer');
+      }
+      setProducts(prev => prev.map(p => (p.id === target.id ? data.product : p)));
+      setDiscountMsg(
+        `Offer applied to "${target.title_en}": ৳${discountPreview.offerPrice.toLocaleString('en-IN')} (Save ৳${discountPreview.savings.toLocaleString('en-IN')}).`
+      );
+      setDiscountProductId('');
+      setDiscountValue('');
+      fetchProducts();
+    } catch (err) {
+      setDiscountErr(err.message || 'Network error applying discount');
+    } finally {
+      setDiscountSaving(false);
+    }
+  };
+
+  const handleRemoveDiscount = async (product) => {
+    setDiscountRemovingId(product.id);
+    setDiscountMsg('');
+    setDiscountErr('');
+    try {
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: authHeader,
+        body: JSON.stringify({
+          id: product.id,
+          discount_price: null,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.product) {
+        throw new Error(data.error || 'Failed to remove discount');
+      }
+      setProducts(prev => prev.map(p => (p.id === product.id ? data.product : p)));
+      setDiscountMsg(`Removed discount offer from "${product.title_en}".`);
+      fetchProducts();
+    } catch (err) {
+      setDiscountErr(err.message || 'Network error removing discount');
+    } finally {
+      setDiscountRemovingId(null);
     }
   };
 
@@ -1494,109 +1641,276 @@ export default function ParbondeskDashboard() {
 
           {/* ─── SETTINGS TAB ─── */}
           {activeTab === 'settings' && (
-            <div className="max-w-2xl space-y-5">
+            <div className="max-w-3xl space-y-6">
               <div>
                 <h2 className="font-serif text-xl text-brand-black">Store Settings</h2>
                 <p className="text-xs text-brand-stone font-sans mt-0.5">
-                  Configure live delivery charges and optional storefront announcement banner
+                  Configure live delivery charges and product-wise discount offers
                 </p>
               </div>
 
-              {settingsErr && (
-                <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs font-sans">{settingsErr}</div>
-              )}
-              {settingsMsg && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-sans">{settingsMsg}</div>
-              )}
+              {/* Card 1: Delivery Charges */}
+              <div className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-4">
+                <div>
+                  <h3 className="font-serif text-lg text-brand-black">Delivery Charges</h3>
+                  <p className="text-[11px] text-brand-stone font-sans mt-0.5">
+                    Applied automatically at customer checkout
+                  </p>
+                </div>
 
-              {settingsLoading ? (
-                <div className="text-center py-12 text-brand-stone font-sans text-sm">Loading settings...</div>
-              ) : (
-                <form onSubmit={handleSaveSettings} className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-5 text-sm font-sans">
+                {settingsErr && (
+                  <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs font-sans">{settingsErr}</div>
+                )}
+                {settingsMsg && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-sans">{settingsMsg}</div>
+                )}
+
+                {settingsLoading ? (
+                  <div className="text-center py-8 text-brand-stone font-sans text-sm">Loading settings...</div>
+                ) : (
+                  <form onSubmit={handleSaveSettings} className="space-y-4 text-sm font-sans">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                          Dhaka Delivery Charge (৳)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          required
+                          value={settingsForm.dhaka_delivery}
+                          onChange={(e) => setSettingsForm(s => ({ ...s, dhaka_delivery: e.target.value }))}
+                          className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                          Outside Dhaka Delivery Charge (৳)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          required
+                          value={settingsForm.outside_dhaka_delivery}
+                          onChange={(e) => setSettingsForm(s => ({ ...s, outside_dhaka_delivery: e.target.value }))}
+                          className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <button
+                        type="submit"
+                        disabled={settingsSaving}
+                        className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-medium transition-colors"
+                      >
+                        {settingsSaving ? 'Saving...' : 'Save Delivery Charges'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* Card 2: Product-Wise Discount Offer */}
+              <div className="bg-white border border-brand-border p-5 sm:p-6 shadow-sm space-y-5 text-sm font-sans">
+                <div>
+                  <h3 className="font-serif text-lg text-brand-black">Product-Wise Discount Offer</h3>
+                  <p className="text-[11px] text-brand-stone mt-0.5">
+                    Select any product to apply a fixed (৳ Off) or percentage (% Off) promotional offer
+                  </p>
+                </div>
+
+                {discountErr && (
+                  <div className="p-3 bg-brand-red-light border border-brand-red/25 text-brand-red-hover text-xs">{discountErr}</div>
+                )}
+                {discountMsg && (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">{discountMsg}</div>
+                )}
+
+                <form onSubmit={handleApplyDiscount} className="space-y-4">
+                  {/* 1. Select Product */}
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                      Select Product *
+                    </label>
+                    <select
+                      required
+                      value={discountProductId}
+                      onChange={(e) => {
+                        setDiscountProductId(e.target.value);
+                        setDiscountErr('');
+                        setDiscountMsg('');
+                      }}
+                      className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                    >
+                      <option value="">— Choose a product —</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title_en} ({p.category}) — ৳{Number(p.price || 0).toLocaleString('en-IN')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* 2. Discount Type & Value */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        Dhaka Delivery Charge (৳)
+                        Discount Type
                       </label>
-                      <input
-                        type="number"
-                        min="0"
-                        required
-                        value={settingsForm.dhaka_delivery}
-                        onChange={(e) => setSettingsForm(s => ({ ...s, dhaka_delivery: e.target.value }))}
-                        className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
-                        Outside Dhaka Delivery Charge (৳)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        required
-                        value={settingsForm.outside_dhaka_delivery}
-                        onChange={(e) => setSettingsForm(s => ({ ...s, outside_dhaka_delivery: e.target.value }))}
-                        className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="border-t border-brand-border pt-4 space-y-3">
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold">
-                          Storefront Notice Banner
-                        </label>
-                        <p className="text-[11px] text-brand-stone mt-0.5">
-                          Show a crimson announcement strip at the very top of the storefront
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={settingsForm.notice_active}
-                        onClick={() => setSettingsForm(s => ({ ...s, notice_active: !s.notice_active }))}
-                        className="inline-flex items-center gap-2 cursor-pointer flex-shrink-0"
-                      >
-                        <span
-                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                            settingsForm.notice_active ? 'bg-brand-crimson' : 'bg-stone-300'
+                      <div className="grid grid-cols-2 border border-brand-border bg-[#FAF8F5] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setDiscountType('fixed')}
+                          className={`py-1.5 text-xs font-medium transition-colors ${
+                            discountType === 'fixed'
+                              ? 'bg-brand-crimson text-white'
+                              : 'text-brand-stone hover:text-brand-black'
                           }`}
                         >
-                          <span
-                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                              settingsForm.notice_active ? 'translate-x-4' : 'translate-x-1'
-                            }`}
-                          />
-                        </span>
-                        <span className="text-[11px] uppercase tracking-wider font-medium text-brand-black">
-                          {settingsForm.notice_active ? 'Active' : 'Off'}
-                        </span>
-                      </button>
+                          Fixed (৳ Off)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDiscountType('percent')}
+                          className={`py-1.5 text-xs font-medium transition-colors ${
+                            discountType === 'percent'
+                              ? 'bg-brand-crimson text-white'
+                              : 'text-brand-stone hover:text-brand-black'
+                          }`}
+                        >
+                          Percentage (% Off)
+                        </button>
+                      </div>
                     </div>
 
-                    <textarea
-                      rows={2}
-                      value={settingsForm.notice_text}
-                      onChange={(e) => setSettingsForm(s => ({ ...s, notice_text: e.target.value }))}
-                      placeholder="e.g. Eid Special: Complimentary Dhaka delivery on orders above ৳5,000!"
-                      className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson resize-none"
-                    />
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-brand-black font-semibold mb-1.5">
+                        Discount Value ({discountType === 'fixed' ? '৳' : '%'}) *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={discountType === 'percent' ? '99' : undefined}
+                        required
+                        value={discountValue}
+                        onChange={(e) => setDiscountValue(e.target.value)}
+                        placeholder={discountType === 'fixed' ? 'e.g. 500' : 'e.g. 10'}
+                        className="w-full px-3 py-2 bg-[#FAF8F5] border border-brand-border text-xs text-brand-black focus:outline-none focus:border-brand-crimson"
+                      />
+                    </div>
                   </div>
 
-                  <div className="pt-1">
+                  {/* Live Calculation Preview */}
+                  {discountPreview && (
+                    <div className={`p-3 border text-xs ${
+                      discountPreview.error
+                        ? 'bg-brand-red-light border-brand-red/25 text-brand-red-hover'
+                        : discountPreview.valid
+                          ? 'bg-[#FAF8F5] border-brand-border text-brand-black'
+                          : 'bg-[#FAF8F5] border-brand-border text-brand-stone'
+                    }`}>
+                      {discountPreview.error ? (
+                        <span>{discountPreview.error}</span>
+                      ) : discountPreview.valid ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>Regular: <strong>৳{discountPreview.regularPrice.toLocaleString('en-IN')}</strong></span>
+                          <span>&rarr;</span>
+                          <span className="text-brand-crimson font-semibold">
+                            Offer Price: ৳{discountPreview.offerPrice.toLocaleString('en-IN')}
+                          </span>
+                          <span className="px-2 py-0.5 bg-brand-crimson text-white text-[10px] uppercase tracking-wider font-semibold">
+                            Save ৳{discountPreview.savings.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      ) : (
+                        <span>
+                          Regular Price: <strong>৳{discountPreview.regularPrice.toLocaleString('en-IN')}</strong> — enter a discount value above.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 3. Apply Offer (OK) Button */}
+                  <div>
                     <button
                       type="submit"
-                      disabled={settingsSaving}
-                      className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-60 text-white text-xs uppercase tracking-wider font-medium transition-colors"
+                      disabled={discountSaving || !discountPreview?.valid}
+                      className="px-6 py-2.5 bg-brand-crimson hover:bg-brand-crimson-hover disabled:opacity-50 text-white text-xs uppercase tracking-wider font-medium transition-colors"
                     >
-                      {settingsSaving ? 'Saving...' : 'Save Store Settings'}
+                      {discountSaving ? 'Applying...' : 'Apply Offer (OK)'}
                     </button>
                   </div>
                 </form>
-              )}
+
+                {/* Active Product Discounts List */}
+                <div className="border-t border-brand-border pt-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs uppercase tracking-wider font-semibold text-brand-black">
+                      Active Product Discounts ({activeDiscountProducts.length})
+                    </h4>
+                  </div>
+
+                  {activeDiscountProducts.length === 0 ? (
+                    <p className="text-xs text-brand-stone italic">
+                      No active product discounts right now.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-brand-border border border-brand-border">
+                      {activeDiscountProducts.map((p) => {
+                        const reg = Number(p.price || 0);
+                        const offer = Number(p.discount_price || 0);
+                        const saveAmt = reg - offer;
+                        return (
+                          <div
+                            key={p.id}
+                            className="p-3 bg-[#FAF8F5]/60 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              {p.image_url ? (
+                                <ProductMedia
+                                  item={p}
+                                  alt={p.title_en}
+                                  className="w-10 h-12 object-cover border border-brand-border flex-shrink-0"
+                                />
+                              ) : (
+                                <div className="w-10 h-12 bg-white border border-brand-border flex items-center justify-center text-[9px] text-brand-stone flex-shrink-0">
+                                  No media
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-brand-black truncate">
+                                  {p.title_en}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs">
+                                  <span className="text-brand-stone line-through text-[11px]">
+                                    ৳{reg.toLocaleString('en-IN')}
+                                  </span>
+                                  <span className="font-semibold text-brand-crimson">
+                                    ৳{offer.toLocaleString('en-IN')}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 bg-brand-crimson text-white text-[9px] uppercase tracking-wider font-semibold">
+                                    Save ৳{saveAmt.toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={discountRemovingId === p.id}
+                              onClick={() => handleRemoveDiscount(p)}
+                              className="px-3 py-1.5 border border-brand-red/30 bg-white text-brand-red-hover hover:bg-brand-red-light hover:border-brand-red text-[10px] uppercase tracking-wider font-medium transition-colors disabled:opacity-60 flex-shrink-0"
+                            >
+                              {discountRemovingId === p.id ? 'Removing...' : 'Remove'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </main>
