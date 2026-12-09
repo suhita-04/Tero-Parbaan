@@ -27,7 +27,93 @@ export default function Hero() {
   const { t, language } = useLanguage();
 
   return (
-    <section className="relative w-full h-[460px] md:h-[560px] overflow-hidden bg-brand-canvas select-none">
+    <>
+      {/* =====================================================================
+          MOBILE (< md): SPLIT-EDITORIAL SHOWCASE
+          ===================================================================== */}
+      <section className="md:hidden mx-3 mt-3 mb-2 rounded-2xl overflow-hidden bg-[#F6EFE6] border border-[#C5A059]/30 shadow-sm select-none">
+        {/* Upper Editorial Block */}
+        <div className="px-5 pt-6 pb-5 text-center">
+          {/* Top Pill Badge */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/90 border border-[#C5A059]/35 shadow-sm mb-3">
+            <img
+              src="/Tero-Parbaan_logo.png"
+              alt="Tero Parbaan"
+              className="h-5 w-5 rounded-full object-cover shrink-0"
+            />
+            <span className="text-[10px] uppercase tracking-[0.18em] font-sans text-brand-crimson font-medium">
+              {t('hero_eyebrow')}
+            </span>
+          </div>
+
+          {/* Main Brand Heading */}
+          <h1 className="font-serif text-3xl text-brand-black tracking-widest uppercase font-medium leading-tight mb-2">
+            {t('brand_name')}
+          </h1>
+
+          {/* Official Poetic Bengali Tagline */}
+          <p className="font-bengali text-base text-brand-black leading-snug font-normal max-w-xs mx-auto">
+            &ldquo;{t('tagline_bengali')}&rdquo;
+          </p>
+
+          {language === 'en' && (
+            <p className="text-[11px] text-brand-stone font-sans italic mt-1 max-w-xs mx-auto">
+              {t('tagline')}
+            </p>
+          )}
+
+          {/* Delicate Gold Ornament Divider */}
+          <div className="my-3 text-[#C5A059] text-xs tracking-[0.25em] font-serif">
+            &mdash; &#9830; &mdash;
+          </div>
+
+          {/* Full-Width Brand-Red CTA Button */}
+          <Link
+            to="/shop"
+            className="inline-flex items-center justify-center gap-2 w-full py-3.5 rounded-lg bg-[#C8102E] hover:bg-[#A50D26] text-white text-sm font-sans font-medium tracking-wider shadow-sm transition-colors"
+          >
+            <span>{t('hero_cta_shop')}</span>
+            <span>&rarr;</span>
+          </Link>
+
+          {/* Compact 3-Point Brand Highlight Row */}
+          <div className="mt-4 pt-3 border-t border-[#C5A059]/20 flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[10px] font-sans text-brand-stone uppercase tracking-wider">
+            <span className="flex items-center gap-1">
+              <span className="text-brand-crimson">✦</span>
+              <span>{t('hero_badge1_lbl')}</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="text-brand-black">✦</span>
+              <span>{t('hero_badge2_lbl')}</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="text-brand-crimson">✦</span>
+              <span>{t('hero_badge3_lbl')}</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Lower Unobstructed 3-Photo Strip */}
+        <div className="px-2.5 pb-2.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            {BANNER_IMAGES.map((img) => (
+              <div key={img.id} className="overflow-hidden rounded-lg">
+                <img
+                  src={img.url}
+                  alt={img.alt}
+                  className="h-48 sm:h-56 w-full object-cover object-[center_18%] rounded-lg"
+                  loading="eager"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          DESKTOP (md and up): 3-COLUMN FULL-BLEED COLLAGE + FLOATING CARD
+          ===================================================================== */}
+      <section className="hidden md:block relative w-full h-[560px] overflow-hidden bg-brand-canvas select-none">
       
       {/* =====================================================================
           1. 3-COLUMN SEQUENTIAL BACKGROUND COLLAGE (/1.jpg, /2.jpg, /3.jpg)
@@ -127,6 +213,7 @@ export default function Hero() {
         </div>
       </div>
 
-    </section>
+      </section>
+    </>
   );
 }
