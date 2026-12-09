@@ -27,7 +27,7 @@ export default function Hero() {
   const { t, language } = useLanguage();
 
   return (
-    <>
+    <div id="hero-top">
       {/* =====================================================================
           MOBILE (< md): SPLIT-EDITORIAL SHOWCASE
           ===================================================================== */}
@@ -214,6 +214,6 @@ export default function Hero() {
       </div>
 
       </section>
-    </>
+    </div>
   );
 }

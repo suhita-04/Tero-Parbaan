@@ -1,9 +1,23 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 
 export default function Footer() {
   const { t } = useLanguage();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleHomeClick = (e) => {
+    if (location.pathname === '/') {
+      e.preventDefault();
+      if (location.hash) {
+        navigate('/', { replace: true });
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  };
 
   return (
     <footer id="footer-contact" className="bg-white border-t border-brand-border mt-20 pt-16 pb-12 transition-colors">
@@ -12,16 +26,16 @@ export default function Footer() {
           
           {/* Brand Philosophy & Tagline */}
           <div className="md:col-span-2 space-y-4">
-            <div className="flex items-center space-x-3">
+            <Link to="/" onClick={handleHomeClick} className="inline-flex items-center space-x-3 group">
               <img
                 src="/Tero-Parbaan_logo.png"
                 alt="Tero Parbaan"
-                className="h-11 w-11 rounded-full object-cover shrink-0"
+                className="h-11 w-11 rounded-full object-cover shrink-0 group-hover:scale-105 transition-transform"
               />
-              <h3 className="font-serif text-2xl tracking-widest uppercase text-brand-crimson font-medium">
+              <h3 className="font-serif text-2xl tracking-widest uppercase text-brand-crimson font-medium group-hover:text-brand-crimson-hover transition-colors">
                 {t('brand_name')}
               </h3>
-            </div>
+            </Link>
 
             {/* Poetic Bengali Tagline */}
             <p className="font-bengali text-sm text-brand-black leading-relaxed font-normal">

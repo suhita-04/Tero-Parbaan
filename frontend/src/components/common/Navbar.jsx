@@ -179,6 +179,24 @@ export default function Navbar() {
     }
   };
 
+  const handleHomeClick = (e) => {
+    closeMobileMenu();
+    setIsCategoryDropdownOpen(false);
+    setHoveredCategory(null);
+
+    if (location.pathname === '/') {
+      e?.preventDefault();
+      if (location.hash) {
+        navigate('/', { replace: true });
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      document.documentElement.scrollTop = 0;
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      document.documentElement.scrollTop = 0;
+    }
+  };
+
   const handleContactClick = (e) => {
     e?.preventDefault();
     closeMobileMenu();
@@ -257,7 +275,7 @@ export default function Navbar() {
           
           {/* Left: Brand Emblem & Title */}
           <div className="flex items-center shrink-0">
-            <Link to="/" onClick={closeMobileMenu} className="group flex items-center space-x-2.5 sm:space-x-3">
+            <Link to="/" onClick={handleHomeClick} className="group flex items-center space-x-2.5 sm:space-x-3">
               {/* Brand Logo */}
               <img
                 src="/Tero-Parbaan_logo.png"
@@ -281,7 +299,7 @@ export default function Navbar() {
           <nav className="hidden lg:flex items-center gap-4 xl:gap-6 shrink-0">
             
             {/* 1) Home */}
-            <NavLink to="/" className={navLinkClasses} end>
+            <NavLink to="/" onClick={handleHomeClick} className={navLinkClasses} end>
               {t('nav_home')}
             </NavLink>
 
@@ -611,7 +629,7 @@ export default function Navbar() {
             {/* 1) Home */}
             <NavLink
               to="/"
-              onClick={closeMobileMenu}
+              onClick={handleHomeClick}
               end
               className={({ isActive }) =>
                 `block py-2.5 px-3 text-xs uppercase tracking-wider border-l-2 ${
