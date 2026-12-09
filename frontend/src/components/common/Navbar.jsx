@@ -35,6 +35,37 @@ export default function Navbar() {
   });
 
   const dropdownRef = useRef(null);
+  const closeTimeoutRef = useRef(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+  };
+
+  const openCategoryMenu = () => {
+    clearCloseTimer();
+    setIsCategoryDropdownOpen(true);
+  };
+
+  const scheduleCloseCategoryMenu = () => {
+    clearCloseTimer();
+    closeTimeoutRef.current = setTimeout(() => {
+      setIsCategoryDropdownOpen(false);
+      setHoveredCategory(null);
+    }, 180);
+  };
+
+  const closeCategoryMenuNow = () => {
+    clearCloseTimer();
+    setIsCategoryDropdownOpen(false);
+    setHoveredCategory(null);
+  };
+
+  useEffect(() => {
+    return () => clearCloseTimer();
+  }, []);
 
   useEffect(() => {
     fetch('/api/categories')
@@ -97,19 +128,11 @@ export default function Navbar() {
     });
   }, [apiCategories, subcategoriesByCategory, t, language]);
 
-  const hoveredCatObj = useMemo(
-    () =>
-      menuCategories.find(
-        (cat) => cat.name === hoveredCategory && cat.subcategories.length > 0
-      ) || null,
-    [menuCategories, hoveredCategory]
-  );
-
   // Close dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsCategoryDropdownOpen(false);
+        closeCategoryMenuNow();
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -262,21 +285,22 @@ export default function Navbar() {
               {t('nav_home')}
             </NavLink>
 
-            {/* 2) Category (Hover & Click Dropdown with Side Flyout) */}
+            {/* 2) Category (Hover & Click Dropdown with Row-Aligned Side Flyout) */}
             <div
               ref={dropdownRef}
               className="relative"
-              onMouseEnter={() => setIsCategoryDropdownOpen(true)}
-              onMouseLeave={() => {
-                setIsCategoryDropdownOpen(false);
-                setHoveredCategory(null);
-              }}
+              onMouseEnter={openCategoryMenu}
+              onMouseLeave={scheduleCloseCategoryMenu}
             >
               <button
                 type="button"
                 onClick={() => {
-                  setIsCategoryDropdownOpen(!isCategoryDropdownOpen);
-                  if (isCategoryDropdownOpen) setHoveredCategory(null);
+                  clearCloseTimer();
+                  if (isCategoryDropdownOpen) {
+                    closeCategoryMenuNow();
+                  } else {
+                    setIsCategoryDropdownOpen(true);
+                  }
                 }}
                 className={`whitespace-nowrap flex items-center gap-1 text-xs uppercase tracking-boutique transition-all duration-200 py-1.5 border-b focus:outline-none ${
                   isCategoryActive || isCategoryDropdownOpen
@@ -299,9 +323,12 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {/* Single-Column Category List + Side Flyout Submenu */}
+              {/* Single-Column Category List + Row-Aligned Side Flyout Submenu */}
               {isCategoryDropdownOpen && (
-                <div className="absolute top-full left-0 pt-2 z-50">
+                <div
+                  className="absolute top-full left-0 pt-2 z-50"
+                  onMouseEnter={openCategoryMenu}
+                >
                   <div className="relative w-64 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg py-2 animate-fadeIn">
                     <div className="px-1.5 space-y-0.5">
                       {menuCategories.map((cat) => {
@@ -310,14 +337,15 @@ export default function Navbar() {
                         return (
                           <div
                             key={cat.name}
-                            onMouseEnter={() => setHoveredCategory(cat.name)}
+                            className="relative"
+                            onMouseEnter={() => {
+                              clearCloseTimer();
+                              setHoveredCategory(cat.name);
+                            }}
                           >
                             <Link
                               to={`/shop?category=${encodeURIComponent(cat.slug)}`}
-                              onClick={() => {
-                                setIsCategoryDropdownOpen(false);
-                                setHoveredCategory(null);
-                              }}
+                              onClick={closeCategoryMenuNow}
                               className={`flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider rounded-md transition-colors font-medium ${
                                 isHovered
                                   ? 'bg-brand-crimson/10 text-brand-crimson'
@@ -335,6 +363,41 @@ export default function Navbar() {
                                 </span>
                               )}
                             </Link>
+
+                            {/* Row-Aligned Side Flyout Panel */}
+                            {hasSubs && isHovered && (
+                              <div
+                                className="absolute left-full -top-1 pl-1.5 z-50"
+                                onMouseEnter={() => {
+                                  clearCloseTimer();
+                                  setHoveredCategory(cat.name);
+                                }}
+                              >
+                                <div className="min-w-[200px] w-56 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg py-2 px-1.5 animate-fadeIn">
+                                  <Link
+                                    to={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                                    onClick={closeCategoryMenuNow}
+                                    className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider font-semibold text-brand-crimson hover:bg-brand-crimson/10 rounded-md transition-colors border-b border-brand-border/60 mb-1 whitespace-nowrap"
+                                  >
+                                    <span>{cat.allLabel}</span>
+                                    <span>&rarr;</span>
+                                  </Link>
+
+                                  <div className="space-y-0.5">
+                                    {cat.subcategories.map((sub) => (
+                                      <Link
+                                        key={sub}
+                                        to={`/shop?category=${encodeURIComponent(cat.slug)}&sub=${encodeURIComponent(sub.toLowerCase())}`}
+                                        onClick={closeCategoryMenuNow}
+                                        className="block px-3 py-2 text-xs text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors whitespace-nowrap"
+                                      >
+                                        {translateSubcategoryLabel(t, sub)}
+                                      </Link>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -344,54 +407,13 @@ export default function Navbar() {
                     <div className="pt-2 mt-2 px-1.5 border-t border-brand-border/60">
                       <Link
                         to="/shop"
-                        onClick={() => {
-                          setIsCategoryDropdownOpen(false);
-                          setHoveredCategory(null);
-                        }}
+                        onClick={closeCategoryMenuNow}
                         className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider text-brand-crimson hover:bg-brand-crimson/10 rounded-md font-semibold transition-colors"
                       >
                         <span>{t('home_explore_all')}</span>
                         <span>&rarr;</span>
                       </Link>
                     </div>
-
-                    {/* Side Flyout Panel for Hovered Category's Subcategories */}
-                    {hoveredCatObj && (
-                      <div
-                        className="absolute left-full top-0 pl-1.5 z-50"
-                        onMouseEnter={() => setHoveredCategory(hoveredCatObj.name)}
-                      >
-                        <div className="w-56 bg-white border border-[#C5A059]/40 shadow-2xl rounded-lg py-2 px-1.5 animate-fadeIn">
-                          <Link
-                            to={`/shop?category=${encodeURIComponent(hoveredCatObj.slug)}`}
-                            onClick={() => {
-                              setIsCategoryDropdownOpen(false);
-                              setHoveredCategory(null);
-                            }}
-                            className="flex items-center justify-between px-3 py-2 text-xs uppercase tracking-wider font-semibold text-brand-crimson hover:bg-brand-crimson/10 rounded-md transition-colors border-b border-brand-border/60 mb-1"
-                          >
-                            <span>{hoveredCatObj.allLabel}</span>
-                            <span>&rarr;</span>
-                          </Link>
-
-                          <div className="space-y-0.5">
-                            {hoveredCatObj.subcategories.map((sub) => (
-                              <Link
-                                key={sub}
-                                to={`/shop?category=${encodeURIComponent(hoveredCatObj.slug)}&sub=${encodeURIComponent(sub.toLowerCase())}`}
-                                onClick={() => {
-                                  setIsCategoryDropdownOpen(false);
-                                  setHoveredCategory(null);
-                                }}
-                                className="block px-3 py-2 text-xs text-brand-black hover:bg-brand-crimson/10 hover:text-brand-crimson rounded-md transition-colors"
-                              >
-                                {translateSubcategoryLabel(t, sub)}
-                              </Link>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
