@@ -141,88 +141,97 @@ export async function ensureTables() {
     WHERE notice_active = true
   `;
 
-  // One-time default + legacy category/subcategory migration
+  // One-time default + legacy category/subcategory migration (only when categories table is empty)
   const [settingsRow] = await sql`
     SELECT categories_initialized FROM store_settings WHERE id = 1
   `;
+  const [catCountRow] = await sql`
+    SELECT COUNT(*)::int AS cnt FROM categories
+  `;
 
   if (!settingsRow?.categories_initialized) {
-    const toSlug = (val) => {
-      const s = String(val || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-      return s || `cat-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    };
+    if ((catCountRow?.cnt || 0) === 0) {
+      const toSlug = (val) => {
+        const s = String(val || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+        return s || `cat-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      };
 
-    const ensureCatRow = async (nameEn, nameBn, sortOrder = 0) => {
-      const cleanEn = String(nameEn || '').trim();
-      const cleanBn = String(nameBn || cleanEn).trim();
-      if (!cleanEn) return null;
-      const slug = toSlug(cleanEn);
-      const [existing] = await sql`
-        SELECT id FROM categories WHERE LOWER(name_en) = LOWER(${cleanEn}) OR slug = ${slug} LIMIT 1
-      `;
-      if (existing) return existing.id;
-      const [inserted] = await sql`
-        INSERT INTO categories (name_en, name_bn, slug, sort_order)
-        VALUES (${cleanEn}, ${cleanBn}, ${slug}, ${sortOrder})
-        ON CONFLICT (slug) DO UPDATE SET name_en = EXCLUDED.name_en
-        RETURNING id
-      `;
-      return inserted?.id || null;
-    };
+      const ensureCatRow = async (nameEn, nameBn, sortOrder = 0) => {
+        const cleanEn = String(nameEn || '').trim();
+        const cleanBn = String(nameBn || cleanEn).trim();
+        if (!cleanEn) return null;
+        const slug = toSlug(cleanEn);
+        const [existing] = await sql`
+          SELECT id FROM categories WHERE LOWER(TRIM(name_en)) = LOWER(${cleanEn}) OR slug = ${slug} LIMIT 1
+        `;
+        if (existing) return existing.id;
+        const [inserted] = await sql`
+          INSERT INTO categories (name_en, name_bn, slug, sort_order)
+          VALUES (${cleanEn}, ${cleanBn}, ${slug}, ${sortOrder})
+          ON CONFLICT (slug) DO NOTHING
+          RETURNING id
+        `;
+        if (inserted?.id) return inserted.id;
+        const [fallback] = await sql`
+          SELECT id FROM categories WHERE LOWER(TRIM(name_en)) = LOWER(${cleanEn}) OR slug = ${slug} LIMIT 1
+        `;
+        return fallback?.id || null;
+      };
 
-    const ensureSubRow = async (catId, nameEn, nameBn, sortOrder = 0) => {
-      if (!catId) return;
-      const cleanEn = String(nameEn || '').trim();
-      const cleanBn = String(nameBn || cleanEn).trim();
-      if (!cleanEn) return;
-      const slug = toSlug(cleanEn);
-      const [existing] = await sql`
-        SELECT id FROM subcategories
-        WHERE category_id = ${catId} AND (LOWER(name_en) = LOWER(${cleanEn}) OR slug = ${slug})
-        LIMIT 1
-      `;
-      if (existing) return;
-      await sql`
-        INSERT INTO subcategories (category_id, name_en, name_bn, slug, sort_order)
-        VALUES (${catId}, ${cleanEn}, ${cleanBn}, ${slug}, ${sortOrder})
-      `;
-    };
+      const ensureSubRow = async (catId, nameEn, nameBn, sortOrder = 0) => {
+        if (!catId) return;
+        const cleanEn = String(nameEn || '').trim();
+        const cleanBn = String(nameBn || cleanEn).trim();
+        if (!cleanEn) return;
+        const slug = toSlug(cleanEn);
+        const [existing] = await sql`
+          SELECT id FROM subcategories
+          WHERE category_id = ${catId} AND LOWER(TRIM(name_en)) = LOWER(${cleanEn})
+          LIMIT 1
+        `;
+        if (existing) return;
+        await sql`
+          INSERT INTO subcategories (category_id, name_en, name_bn, slug, sort_order)
+          VALUES (${catId}, ${cleanEn}, ${cleanBn}, ${slug}, ${sortOrder})
+        `;
+      };
 
-    // Seed initial defaults once
-    const sareeId = await ensureCatRow('Saree', 'শাড়ি', 1);
-    await ensureSubRow(sareeId, 'Shuti', 'সুতি', 1);
-    await ensureSubRow(sareeId, 'Handloom', 'হ্যান্ডলুম', 2);
-    await ensureSubRow(sareeId, 'Muslin', 'মসলিন', 3);
-    await ensureSubRow(sareeId, 'Silk', 'সিল্ক', 4);
+      // Seed initial defaults once
+      const sareeId = await ensureCatRow('Saree', 'শাড়ি', 1);
+      await ensureSubRow(sareeId, 'Shuti', 'সুতি', 1);
+      await ensureSubRow(sareeId, 'Handloom', 'হ্যান্ডলুম', 2);
+      await ensureSubRow(sareeId, 'Muslin', 'মসলিন', 3);
+      await ensureSubRow(sareeId, 'Silk', 'সিল্ক', 4);
 
-    await ensureCatRow('Blouse', 'ব্লাউজ', 2);
-    await ensureCatRow('Kurti', 'কুর্তি', 3);
-    await ensureCatRow('Stole', 'স্টোল ও ওড়না', 4);
+      await ensureCatRow('Blouse', 'ব্লাউজ', 2);
+      await ensureCatRow('Kurti', 'কুর্তি', 3);
+      await ensureCatRow('Stole', 'স্টোল ও ওড়না', 4);
 
-    // Migrate any custom rows from legacy categories table
-    let extraOrder = 10;
-    for (const row of legacyCategoryRows) {
-      if (row.type === 'category') {
-        await ensureCatRow(row.name, row.name, extraOrder++);
-      } else if (row.type === 'subcategory') {
-        const parentId = await ensureCatRow(row.parent_category || 'Saree', row.parent_category || 'Saree', extraOrder++);
-        await ensureSubRow(parentId, row.name, row.name, extraOrder++);
+      // Migrate any custom rows from legacy categories table
+      let extraOrder = 10;
+      for (const row of legacyCategoryRows) {
+        if (row.type === 'category') {
+          await ensureCatRow(row.name, row.name, extraOrder++);
+        } else if (row.type === 'subcategory') {
+          const parentId = await ensureCatRow(row.parent_category || 'Saree', row.parent_category || 'Saree', extraOrder++);
+          await ensureSubRow(parentId, row.name, row.name, extraOrder++);
+        }
       }
-    }
 
-    // Migrate any distinct categories/subcategories from existing products
-    const prodCats = await sql`
-      SELECT DISTINCT category, subcategory FROM products
-    `;
-    for (const row of prodCats) {
-      if (row.category) {
-        const cId = await ensureCatRow(row.category, row.category, extraOrder++);
-        if (row.subcategory && cId) {
-          await ensureSubRow(cId, row.subcategory, row.subcategory, extraOrder++);
+      // Migrate any distinct categories/subcategories from existing products
+      const prodCats = await sql`
+        SELECT DISTINCT category, subcategory FROM products
+      `;
+      for (const row of prodCats) {
+        if (row.category) {
+          const cId = await ensureCatRow(row.category, row.category, extraOrder++);
+          if (row.subcategory && cId) {
+            await ensureSubRow(cId, row.subcategory, row.subcategory, extraOrder++);
+          }
         }
       }
     }
@@ -231,6 +240,47 @@ export async function ensureTables() {
       UPDATE store_settings SET categories_initialized = TRUE WHERE id = 1
     `;
   }
+
+  // Deduplicate categories (keep smallest id per normalized name_en, re-point subcategories)
+  const allCats = await sql`
+    SELECT id, name_en FROM categories ORDER BY id ASC
+  `;
+  const primaryCatByLower = new Map();
+  for (const cat of allCats) {
+    const key = String(cat.name_en || '').trim().toLowerCase();
+    if (!key) continue;
+    if (!primaryCatByLower.has(key)) {
+      primaryCatByLower.set(key, cat.id);
+    } else {
+      const keepId = primaryCatByLower.get(key);
+      await sql`
+        UPDATE subcategories SET category_id = ${keepId} WHERE category_id = ${cat.id}
+      `;
+      await sql`
+        DELETE FROM categories WHERE id = ${cat.id}
+      `;
+    }
+  }
+
+  // Deduplicate subcategories (keep smallest id per (category_id, normalized name_en))
+  await sql`
+    DELETE FROM subcategories a
+    USING subcategories b
+    WHERE a.id > b.id
+      AND a.category_id = b.category_id
+      AND LOWER(TRIM(a.name_en)) = LOWER(TRIM(b.name_en))
+  `;
+
+  // Enforce strict case-insensitive uniqueness at the database level
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_unique_name
+    ON categories (LOWER(TRIM(name_en)))
+  `;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_subcategories_unique_cat_name
+    ON subcategories (category_id, LOWER(TRIM(name_en)))
+  `;
 
   await sql`
     CREATE TABLE IF NOT EXISTS orders (

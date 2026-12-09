@@ -137,6 +137,19 @@ export default async function handler(req, res) {
       }
 
       if (type === 'category') {
+        const [dupCat] = await sql`
+          SELECT id FROM categories
+          WHERE LOWER(TRIM(name_en)) = LOWER(${cleanEn})
+             OR (${cleanBn} <> '' AND TRIM(name_bn) = ${cleanBn})
+          LIMIT 1
+        `;
+        if (dupCat) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Category already exists / এই ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+          });
+        }
+
         const baseSlug = makeSlug(cleanEn);
         let slug = baseSlug;
         const [existingSlug] = await sql`
@@ -161,7 +174,7 @@ export default async function handler(req, res) {
         const parentClean = String(body.parent_category).trim();
         const [parentRow] = await sql`
           SELECT id FROM categories
-          WHERE LOWER(name_en) = LOWER(${parentClean}) OR LOWER(slug) = LOWER(${parentClean})
+          WHERE LOWER(TRIM(name_en)) = LOWER(${parentClean}) OR LOWER(slug) = LOWER(${parentClean})
           LIMIT 1
         `;
         categoryId = parentRow?.id || null;
@@ -169,6 +182,22 @@ export default async function handler(req, res) {
 
       if (!categoryId) {
         return res.status(400).json({ ok: false, error: 'Valid category_id is required for subcategory' });
+      }
+
+      const [dupSub] = await sql`
+        SELECT id FROM subcategories
+        WHERE category_id = ${categoryId}
+          AND (
+            LOWER(TRIM(name_en)) = LOWER(${cleanEn})
+            OR (${cleanBn} <> '' AND TRIM(name_bn) = ${cleanBn})
+          )
+        LIMIT 1
+      `;
+      if (dupSub) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Subcategory already exists in this category / এই ক্যাটাগরিতে এই সাব-ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+        });
       }
 
       const subSlug = makeSlug(cleanEn);
@@ -203,6 +232,19 @@ export default async function handler(req, res) {
         const nextSort = body.sort_order !== undefined ? (Number(body.sort_order) || 0) : existing.sort_order;
         if (!nextEn) {
           return res.status(400).json({ ok: false, error: 'English name cannot be empty' });
+        }
+
+        const [dupCat] = await sql`
+          SELECT id FROM categories
+          WHERE id != ${Number(id)}
+            AND LOWER(TRIM(name_en)) = LOWER(${nextEn})
+          LIMIT 1
+        `;
+        if (dupCat) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Category already exists / এই ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+          });
         }
 
         let nextSlug = existing.slug;
@@ -245,6 +287,20 @@ export default async function handler(req, res) {
       const nextSort = body.sort_order !== undefined ? (Number(body.sort_order) || 0) : existingSub.sort_order;
       if (!nextEn) {
         return res.status(400).json({ ok: false, error: 'English name cannot be empty' });
+      }
+
+      const [dupSub] = await sql`
+        SELECT id FROM subcategories
+        WHERE id != ${Number(id)}
+          AND category_id = ${nextCatId}
+          AND LOWER(TRIM(name_en)) = LOWER(${nextEn})
+        LIMIT 1
+      `;
+      if (dupSub) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Subcategory already exists in this category / এই ক্যাটাগরিতে এই সাব-ক্যাটাগরিটি ইতিমধ্যে রয়েছে',
+        });
       }
 
       const nextSlug = makeSlug(nextEn);
